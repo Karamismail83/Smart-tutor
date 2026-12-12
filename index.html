@@ -1219,5 +1219,103 @@ new MutationObserver(label).observe(document.documentElement,{attributes:true,at
 label();
 })();
 </script>
+<script>
+/* ===== Smart Tutor: تخزين دائم + تذكير النسخ الاحتياطي ===== */
+(function(){
+const T=(en,ar)=>document.documentElement.lang==='ar'?ar:en;
+const KEY='tutor_backup_meta',DAY=864e5;
+let meta={last:0,changes:0};
+try{meta=Object.assign(meta,JSON.parse(localStorage.getItem(KEY)))}catch(e){}
+const saveMeta=()=>{try{localStorage.setItem(KEY,JSON.stringify(meta))}catch(e){}};
+let persisted=false;
+
+async function askPersist(){
+  try{
+    if(navigator.storage&&navigator.storage.persist){
+      persisted=(await navigator.storage.persisted())||(await navigator.storage.persist());
+    }
+  }catch(e){}
+  label();
+}
+
+const photoSrc=()=>{const s=$('teacherImg').src;return s.indexOf('data:image/jpeg')===0?s:undefined};
+function applyPhoto(){
+  if(!db.teacherPhoto)return;
+  const url=db.teacherPhoto;delete db.teacherPhoto;
+  $('teacherImg').src=url;
+  photoDB().then(d=>{if(d)d.transaction('photos','readwrite').objectStore('photos').put(url,'teacherImg')});
+}
+
+async function backup(share){
+  const data=JSON.stringify(Object.assign({},db,{teacherPhoto:photoSrc()}),null,2);
+  const name=`smart_tutor_backup_${today()}.json`;
+  if(share&&navigator.canShare&&navigator.share){
+    const f=new File([data],name,{type:'application/json'});
+    if(navigator.canShare({files:[f]})){
+      try{await navigator.share({files:[f],title:name});done();return}
+      catch(e){if(e&&e.name==='AbortError')return}
+    }
+  }
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));
+  a.download=name;document.body.appendChild(a);a.click();a.remove();done();
+}
+function done(){
+  meta.last=Date.now();meta.changes=0;saveMeta();
+  const b=document.getElementById('bkBanner');if(b)b.style.display='none';
+  label();showToast(T('Backup saved ✅','تم حفظ النسخة الاحتياطية ✅'));
+}
+window.exportBackup=()=>backup(false);
+
+const isDue=()=>(db.students.length||(db.archive||[]).length)&&(!meta.last||Date.now()-meta.last>7*DAY||meta.changes>=30);
+function check(){
+  let b=document.getElementById('bkBanner');
+  if(!isDue()){if(b)b.style.display='none';return}
+  if(!b){
+    b=document.createElement('div');b.id='bkBanner';
+    b.style.cssText='position:fixed;left:10px;right:10px;bottom:70px;z-index:3500;background:#1E293B;color:#fff;border:2px solid #FACC15;border-radius:12px;padding:10px 12px;box-shadow:0 4px 16px rgba(0,0,0,.5);font-size:12px';
+    document.body.appendChild(b);
+  }
+  b.innerHTML=`<div style="font-weight:bold;margin-bottom:6px">💾 ${meta.last?T('Time for a backup','حان وقت النسخة الاحتياطية'):T('You have no backup yet','ما عندك نسخة احتياطية بعد')}</div>
+<div style="color:#94a3b8;font-size:11px;margin-bottom:8px">${T('Send it to WhatsApp / Drive so it survives clearing browser data.','ابعتها على واتساب / درايف عشان تفضل موجودة حتى لو اتمسحت بيانات المتصفح.')}</div>
+<div style="display:flex;gap:6px"><button class="action-btn" style="flex:1;margin:0;justify-content:center;background:#0ea5e9;color:#fff" id="bkShare">📤 ${T('Share','مشاركة')}</button>
+<button class="action-btn" style="flex:1;margin:0;justify-content:center;background:#10b981;color:#fff" id="bkDl">📥 ${T('Download','تنزيل')}</button>
+<button class="action-btn" style="margin:0;background:#475569;color:#fff" id="bkLater">✕</button></div>`;
+  b.style.display='block';
+  document.getElementById('bkShare').onclick=()=>backup(true);
+  document.getElementById('bkDl').onclick=()=>backup(false);
+  document.getElementById('bkLater').onclick=()=>{b.style.display='none'};
+}
+
+const _save=window.save;
+window.save=function(){
+  applyPhoto();meta.changes++;saveMeta();
+  const r=_save.apply(this,arguments);setTimeout(check,500);return r;
+};
+
+const sb=document.getElementById('sidebar');
+const exp=[...sb.querySelectorAll('button')].find(x=>(x.getAttribute('onclick')||'').indexOf('exportBackup')>-1);
+const card=exp&&exp.parentElement;
+if(card){
+  const st=document.createElement('div');st.id='bkStatus';
+  st.style.cssText='font-size:11px;color:#64748b;margin-top:8px;line-height:1.6';
+  const sh=document.createElement('button');
+  sh.className='action-btn';sh.style.cssText='width:100%;margin:8px 0 0;background:#0ea5e9;color:#fff;justify-content:center';
+  sh.id='bkShareBtn';sh.onclick=()=>backup(true);
+  card.appendChild(sh);card.appendChild(st);
+}
+function label(){
+  const s=document.getElementById('bkStatus'),b=document.getElementById('bkShareBtn');
+  if(b)b.textContent='📤 '+T('Share backup (WhatsApp / Drive)','مشاركة نسخة (واتساب / درايف)');
+  if(s)s.innerHTML=(meta.last?T('Last backup: ','آخر نسخة: ')+new Date(meta.last).toLocaleDateString('en-GB'):T('No backup yet','لا توجد نسخة بعد'))
+    +'<br>'+T('Persistent storage: ','التخزين الدائم: ')+(persisted?'✅':'⚠️');
+}
+new MutationObserver(label).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
+
+askPersist();
+document.addEventListener('pointerdown',()=>{if(!persisted)askPersist()},{once:true});
+label();setTimeout(check,3000);
+})();
+</script>
 </body>
 </html>
