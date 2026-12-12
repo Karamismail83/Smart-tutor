@@ -1413,5 +1413,107 @@ label();
   new MutationObserver(applyHidden).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
 })();
 </script>
+<style>
+#accHeader th{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#weekModal button{width:100%;margin:0 0 8px;padding:12px;justify-content:center;color:#fff}
+</style>
+<script>
+/* ===== Hide weeks: long press on date, options behind the eye icon ===== */
+(function(){
+  const T=(en,ar)=>document.documentElement.lang==='ar'?ar:en;
+  const DAY=86400000;
+  const anchor=i=>ymdToUTC(db.courseStartDate)+i*7*DAY;
+  const key=i=>new Date(anchor(i)).toISOString().slice(0,10);
+  const label=i=>{const d=new Date(anchor(i)+5*DAY);return d.getUTCDate()+'/'+(d.getUTCMonth()+1)};
+  const localToday=()=>{const n=new Date();return Date.UTC(n.getFullYear(),n.getMonth(),n.getDate())};
+
+  const hiddenCount=()=>{
+    let c=0;
+    if(db.hiddenUntil)while(c<reportWeeks()&&key(c)<=db.hiddenUntil)c++;
+    return c;
+  };
+  function setCount(c){
+    commitChange();
+    db.hiddenUntil=c>0?key(c-1):'';
+    delete db.hiddenWeeks;
+    save();
+  }
+
+  /* eye button in the header */
+  const eye=document.createElement('button');
+  eye.className='acc-icon-btn';
+  eye.textContent='👁️';
+  eye.onclick=()=>{fillModal();openModal('weekModal')};
+  const headerBox=document.querySelector('header > div:last-child');
+  headerBox.insertBefore(eye,headerBox.querySelector('.acc-icon-btn'));
+
+  const modal=document.createElement('div');
+  modal.className='modal';
+  modal.id='weekModal';
+  modal.style.width='min(100%,300px)';
+  document.body.appendChild(modal);
+
+  function addButton(text,bg,fn){
+    const b=document.createElement('button');
+    b.className='action-btn';
+    b.style.background=bg;
+    b.textContent=text;
+    b.onclick=fn;
+    modal.appendChild(b);
+  }
+
+  function fillModal(){
+    const c=hiddenCount();
+    modal.innerHTML='<h3 style="margin-top:0">👁️ '+T('Weeks','الأسابيع')+'</h3>'
+      +'<p>'+T('Hidden weeks: ','الأسابيع المخفية: ')+c+'</p>';
+    addButton('🙈 '+T('Hide finished weeks','إخفاء الأسابيع المنتهية'),'#475569',()=>{
+      let n=0;
+      while(n<reportWeeks()&&anchor(n)+6*DAY<localToday())n++;
+      setCount(Math.max(n,hiddenCount()));
+    });
+    if(c){
+      addButton('＋ '+T('Show week ','إرجاع أسبوع ')+label(c-1),'#334155',()=>setCount(c-1));
+      addButton('👁️ '+T('Show all','إظهار الكل'),'#16a34a',()=>setCount(0));
+    }
+    addButton('✕ '+T('Close','إغلاق'),'#ef4444',closeAll);
+  }
+
+  function applyHidden(){
+    const c=hiddenCount();
+    document.querySelectorAll('#accHeader, #accTotalHeader tr, #accBody tr').forEach(row=>{
+      for(let i=0;i<reportWeeks();i++){
+        const cell=row.children[i+1];
+        if(cell)cell.style.display=i<c?'none':'';
+      }
+    });
+    fillModal();
+  }
+
+  /* long press: hide this week and all before it */
+  const head=$('accHeader');
+  let timer=null,blockClick=false,x=0,y=0;
+  const stop=()=>clearTimeout(timer);
+  head.addEventListener('pointerdown',e=>{
+    stop();blockClick=false;x=e.clientX;y=e.clientY;
+    const th=e.target.closest('th');
+    if(!th||th.cellIndex===0)return;
+    const i=th.cellIndex-1;
+    timer=setTimeout(()=>{
+      blockClick=true;
+      if(navigator.vibrate)navigator.vibrate(40);
+      setCount(i+1);
+    },600);
+  });
+  head.addEventListener('pointermove',e=>{if(Math.hypot(e.clientX-x,e.clientY-y)>10)stop()});
+  ['pointerup','pointercancel','pointerleave'].forEach(n=>head.addEventListener(n,stop));
+  head.addEventListener('click',e=>{if(blockClick){e.stopPropagation();blockClick=false}},true);
+  head.addEventListener('contextmenu',e=>e.preventDefault());
+
+  const oldRender=window.render;
+  window.render=function(){oldRender.apply(this,arguments);applyHidden()};
+  new MutationObserver(applyHidden).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
+  if($('accHeader').children.length)applyHidden();
+})();
+</script>
 </body>
 </html>
