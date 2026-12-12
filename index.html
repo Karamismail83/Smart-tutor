@@ -1317,6 +1317,147 @@ document.addEventListener('pointerdown',()=>{if(!persisted)askPersist()},{once:t
 label();setTimeout(check,3000);
 })();
 </script>
+<script>
+/* ===== Smart Tutor: تخزين دائم + نسخة احتياطية (بدون تنبيه) + تاريخ بداية مرن ===== */
+(function(){
+const T=(en,ar)=>document.documentElement.lang==='ar'?ar:en;
+const D1=864e5,WK=7*D1,KEY='tutor_backup_meta';
+const ymd=ms=>new Date(ms).toISOString().slice(0,10);
+let meta={last:0};
+try{meta=Object.assign(meta,JSON.parse(localStorage.getItem(KEY)))}catch(e){}
+const saveMeta=()=>{try{localStorage.setItem(KEY,JSON.stringify(meta))}catch(e){}};
+let persisted=false;
+
+/* ---------- 1) تخزين دائم ---------- */
+async function askPersist(){
+  try{
+    if(navigator.storage&&navigator.storage.persist)
+      persisted=(await navigator.storage.persisted())||(await navigator.storage.persist());
+  }catch(e){}
+  label();
+}
+
+/* ---------- 2) نسخة احتياطية (مع صورة المعلم) ---------- */
+const photoSrc=()=>{const s=$('teacherImg').src;return s.indexOf('data:image/jpeg')===0?s:undefined};
+function applyPhoto(){
+  if(!db.teacherPhoto)return;
+  const url=db.teacherPhoto;delete db.teacherPhoto;
+  $('teacherImg').src=url;
+  photoDB().then(d=>{if(d)d.transaction('photos','readwrite').objectStore('photos').put(url,'teacherImg')});
+}
+async function backup(share){
+  const data=JSON.stringify(Object.assign({},db,{teacherPhoto:photoSrc()}),null,2);
+  const name=`smart_tutor_backup_${today()}.json`;
+  if(share&&navigator.canShare&&navigator.share){
+    const f=new File([data],name,{type:'application/json'});
+    if(navigator.canShare({files:[f]})){
+      try{await navigator.share({files:[f],title:name});done();return}
+      catch(e){if(e&&e.name==='AbortError')return}
+    }
+  }
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));
+  a.download=name;document.body.appendChild(a);a.click();a.remove();done();
+}
+function done(){
+  meta.last=Date.now();saveMeta();label();
+  showToast(T('Backup saved ✅','تم حفظ النسخة الاحتياطية ✅'));
+}
+window.exportBackup=()=>backup(false);
+
+const sb=document.getElementById('sidebar');
+const exp=[...sb.querySelectorAll('button')].find(x=>(x.getAttribute('onclick')||'').indexOf('exportBackup')>-1);
+const card=exp&&exp.parentElement;
+if(card){
+  const st=document.createElement('div');st.id='bkStatus';
+  st.style.cssText='font-size:11px;color:#64748b;margin-top:8px;line-height:1.6';
+  const sh=document.createElement('button');
+  sh.className='action-btn';sh.style.cssText='width:100%;margin:8px 0 0;background:#0ea5e9;color:#fff;justify-content:center';
+  sh.id='bkShareBtn';sh.onclick=()=>backup(true);
+  card.appendChild(sh);card.appendChild(st);
+}
+function label(){
+  const s=document.getElementById('bkStatus'),b=document.getElementById('bkShareBtn');
+  if(b)b.textContent='📤 '+T('Share backup (WhatsApp / Drive)','مشاركة نسخة (واتساب / درايف)');
+  if(s)s.innerHTML=(meta.last?T('Last backup: ','آخر نسخة: ')+new Date(meta.last).toLocaleDateString('en-GB'):T('No backup yet','لا توجد نسخة بعد'))
+    +'<br>'+T('Persistent storage: ','التخزين الدائم: ')+(persisted?'✅':'⚠️');
+}
+new MutationObserver(label).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
+
+/* ---------- 3) تاريخ بداية مرن لكل طالب ---------- */
+function norm(e){
+  const base=ymdToUTC(db.courseStartDate);
+  if(base==null||e==null)return e;
+  let n=base+Math.floor((e-base)/WK)*WK;
+  if(e-n>=6*D1&&new Date(base).getUTCDay()===6)n+=WK;
+  return n;
+}
+function fixBase(){
+  const starts=[];
+  db.students.forEach(s=>(s.periods||[]).forEach(p=>{const m=ymdToUTC(p.startDate);if(m!=null)starts.push(m)}));
+  if(!starts.length)return;
+  const first=Math.min(...starts),last=Math.max(...starts),base=ymdToUTC(db.courseStartDate);
+  const clean=!(db.holidays||[]).length&&!(db.archive||[]).length&&db.students.every(s=>!Object.keys(s.financialMap||{}).length);
+  if(base==null||clean){
+    db.courseStartDate=ymd(first-((new Date(first).getUTCDay()+1)%7)*D1);
+  }else if(first<base){
+    const k=Math.ceil((base-first)/WK);
+    db.courseStartDate=ymd(base-k*WK);
+    db.holidays=(db.holidays||[]).map(i=>i+k);
+    const mv=m=>{const o={};Object.keys(m||{}).forEach(i=>{o[+i+k]=m[i]});return o};
+    db.students.forEach(s=>{s.financialMap=mv(s.financialMap)});
+    (db.archive||[]).forEach(a=>{if(a.student)a.student.financialMap=mv(a.student.financialMap)});
+  }
+  if(db.courseEndDate&&last>=ymdToUTC(db.courseEndDate))db.courseEndDate=ymd(last+26*WK);
+}
+const _gp=window.getPeriods;
+window.getPeriods=function(s,partial){
+  const ex={};
+  const s2=Object.assign({},s,{periods:(s.periods||[]).map(p=>{
+    const e=ymdToUTC(p.startDate);if(e==null)return p;
+    const n=norm(e);ex[n]=e;return Object.assign({},p,{startDate:ymd(n)});
+  })});
+  const gs=_gp.call(this,s2,partial);
+  gs.forEach(g=>{
+    const e=ex[g.startLimit];
+    if(e==null||e===g.startLimit)return;
+    g.startLimit=e;
+    g.weeks.forEach(w=>{w.sessions=w.sessions.filter(se=>se.date>=e)});
+    g.sessions=g.sessions.filter(se=>se.date>=e);
+    g.startMs=Math.max(g.weeks[0].anchor,e);
+  });
+  return gs;
+};
+let touched=false;
+const _r=window.render;
+window.render=function(){
+  const bak=db.students.map(s=>s.periods),keep=$('sDate').value;
+  db.students.forEach(s=>{s.periods=(s.periods||[]).map(p=>{const e=ymdToUTC(p.startDate);return e==null?p:Object.assign({},p,{startDate:ymd(norm(e))})})});
+  try{_r.apply(this,arguments)}finally{db.students.forEach((s,i)=>{s.periods=bak[i]})}
+  $('sDate').value=touched?keep:today();
+};
+
+/* ---------- 4) ربط الحفظ ---------- */
+const _s=window.save;
+window.save=function(){applyPhoto();fixBase();return _s.apply(this,arguments)};
+
+$('sDate').addEventListener('input',()=>{touched=true});
+$('sDate').insertAdjacentHTML('beforebegin',`<label style="font-size:11px;color:#64748b">${T('Course start date (pick from calendar)','تاريخ بداية الكورس (اختره من الكالندر)')}</label>`);
+const _as=window.addStudent;
+window.addStudent=function(){
+  const had=$('sName').value,r=_as.apply(this,arguments);
+  if(had){touched=false;$('sDate').value=today()}
+  return r;
+};
+const rb=$('courseBaseDate');
+if(rb)rb.parentElement.insertAdjacentHTML('afterbegin',`<div class="acc-note">${T('Optional now: each student has their own start date, and the table adjusts automatically.','اختياري الآن: لكل طالب تاريخ بدايته، والجدول بيظبط نفسه تلقائيًا.')}</div>`);
+
+fixBase();
+askPersist();
+document.addEventListener('pointerdown',()=>{if(!persisted)askPersist()},{once:true});
+label();
+})();
+</script>
 </body>
 style>
 </html>
