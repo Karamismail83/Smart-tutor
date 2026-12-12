@@ -78,7 +78,6 @@ input,select{width:100%;padding:8px;margin:5px 0 12px;border:1px solid #ddd;bord
 .acc-badge{display:inline-block;background:#16a34a;color:#fff;border-radius:8px;padding:0 5px;font-size:9px;font-weight:bold;margin-left:3px;cursor:pointer}
 .acc-badge.src{background:#f59e0b;color:#000}
 #accGhost{position:fixed;z-index:9999;pointer-events:none;background:#facc15;color:#000;font-weight:bold;font-size:11px;padding:4px 8px;border-radius:8px}
-/* frame + fit for print / image export */
 #printArea{position:relative}
 .fc,.fm{display:none}
 .fc{position:absolute;width:14px;height:14px;border:3px solid var(--gold);pointer-events:none}
@@ -97,6 +96,20 @@ input,select{width:100%;padding:8px;margin:5px 0 12px;border:1px solid #ddd;bord
 .print-fit .acc-table th{font-size:6.5px!important;padding:3px 0!important}
 .print-fit .sticky-name{font-size:8.5px!important}.print-fit .sub-price{font-size:7px!important}
 .print-fit .box{width:14px!important;height:18px!important;font-size:9px!important}
+/* archive */
+.arc-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0}
+.arc-stat{background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:6px 8px;text-align:center}
+.arc-stat span{display:block;font-size:10px;color:#64748b}
+.arc-stat b{font-size:14px;color:#0f172a}
+.arc-btns{display:flex;gap:5px;margin-top:8px;flex-wrap:wrap}
+.arc-btns .action-btn{flex:1;margin:0;justify-content:center;padding:8px 4px}
+details.arc-d summary{cursor:pointer;font-size:11px;font-weight:bold;margin:6px 0;color:#334155}
+/* rtl */
+html[dir=rtl] .acc-table-wrapper,html[dir=rtl] #pickerMap{direction:ltr}
+html[dir=rtl] .sticky-name{direction:rtl;text-align:right!important}
+html[dir=rtl] .acc-mini .l{text-align:right}
+html[dir=rtl] .sidebar,html[dir=rtl] .modal{text-align:right}
+#langBtn{padding:6px 8px}
 @media print{
 *{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
 html,body{background:#0F172A!important;margin:0!important;padding:0!important;height:auto!important}
@@ -388,7 +401,7 @@ async function exportScheduleImage(share){
   }catch(e){alert('Could not create the image. Please try again.')}
 }
 
-/* ===== Cards: weekly schedule + frame helpers ===== */
+/* ===== Cards ===== */
 const CORNERS=['top:8px;left:8px;border-top:2px solid #facc15;border-left:2px solid #facc15','top:8px;right:8px;border-top:2px solid #facc15;border-right:2px solid #facc15','bottom:8px;left:8px;border-bottom:2px solid #facc15;border-left:2px solid #facc15','bottom:8px;right:8px;border-bottom:2px solid #facc15;border-right:2px solid #facc15'].map(c=>`<div style="position:absolute;${c};width:14px;height:14px"></div>`).join('');
 function cardShell(sub,studentBox,body,fin=''){
   const ph=db.teacherPhone?`<div style="font-size:11px;color:#94a3b8;font-weight:normal;margin-top:3px">📱 ${escHtml(db.teacherPhone)}</div>`:'';
@@ -509,7 +522,7 @@ async function runPeriodReport(action,id){
   try{const g=getPeriods(s)[idx];await saveCanvas(await cardCanvas(html,520),`Period_${g.number}_${cleanName(s.name)}.png`,action==='share',`${s.name} – Period ${g.number}`)}catch(e){alert('Could not create the image. Please try again.')}
 }
 
-/* ===== Account statement (cancel + merge sessions) ===== */
+/* ===== Account statement ===== */
 const sk=(d,t)=>d+'|'+t;
 const keyLabel=k=>{const i=k.indexOf('|');return fmtShort(+k.slice(0,i))+' '+k.slice(i+1)};
 function removeSource(s,k){const ms=s.mergedSessions||{};Object.keys(ms).forEach(t=>{ms[t]=(ms[t]||[]).filter(x=>x!==k);if(!ms[t].length)delete ms[t]})}
@@ -608,7 +621,7 @@ function runAccount(){
   box.addEventListener('pointerup',()=>end(true));box.addEventListener('pointercancel',()=>end(false));
 })();
 
-/* ----- statement export: framed landscape page, one per student ----- */
+/* statement export: framed landscape page */
 function accLandHTML(r,cutoff){
   const s=r.student,td='padding:4px 8px;border-bottom:1px solid #334155;font-size:11.5px;',th='padding:5px 8px;font-size:11px;color:#facc15;text-align:left;';
   const ph=db.teacherPhone?`<div style="font-size:11px;color:#94a3b8;font-weight:normal;margin-top:3px">📱 ${escHtml(db.teacherPhone)}</div>`:'';
@@ -674,10 +687,6 @@ function resetAllStartDates(){
   if(confirm('Are you sure you want to reset course start date for all students to '+d+'?')){
     commitChange();db.courseStartDate=d;db.students.forEach(s=>{if(s.periods&&s.periods.length)s.periods[0].startDate=d});save();closeAll();
   }
-}
-function exportBackup(){
-  const a=document.createElement('a');a.href="data:text/json;charset=utf-8,"+encodeURIComponent(JSON.stringify(db,null,2));
-  a.download=`smart_tutor_backup_${today()}.json`;document.body.appendChild(a);a.click();a.remove();
 }
 function importBackup(input){
   if(!input.files||!input.files[0])return;
@@ -852,20 +861,13 @@ function handleImageUpload(input){
 
 window.onload=()=>{loadPhoto();$('cTime').innerHTML=timeOptions();render()};
 </script>
-<style>
-html[dir=rtl] .acc-table-wrapper,html[dir=rtl] #pickerMap{direction:ltr}
-html[dir=rtl] .sticky-name{direction:rtl;text-align:right!important}
-html[dir=rtl] .acc-mini .l{text-align:right}
-html[dir=rtl] .sidebar,html[dir=rtl] .modal{text-align:right}
-#langBtn{padding:6px 8px}
-</style>
+
 <script>
-/* ===== Smart Tutor: Arabic / English language switch ===== */
+/* ===== Arabic / English language switch ===== */
 (function(){
 let LANG='en';try{LANG=localStorage.getItem('tutor_lang')||'en'}catch(e){}
 const FULL_EN=Object.assign({},FULL);
 const FULL_AR={Sat:'السبت',Sun:'الأحد',Mon:'الاثنين',Tue:'الثلاثاء',Wed:'الأربعاء',Thu:'الخميس'};
-
 const D={
 'SMART':'المعلم ','TUTOR':'الذكي','Smart Tutor':'المعلم الذكي','Teacher':'المعلم',
 'Sat':'السبت','Sun':'الأحد','Mon':'الاثنين','Tue':'الثلاثاء','Wed':'الأربعاء','Thu':'الخميس',
@@ -883,11 +885,9 @@ const D={
 'Add Student':'إضافة طالب','Name':'الاسم','Price':'السعر','Student address / area':'عنوان / منطقة الطالب','Save Student':'حفظ الطالب',
 'Add Slot (Session)':'إضافة موعد (حصة)','Save Slot':'حفظ الموعد','Select Student':'اختر الطالب',
 '✅ Location set':'✅ تم تحديد الموقع','✅ Location saved':'✅ تم حفظ الموقع',
-/* edit slot */
 'Edit Session Slot ⏰':'تعديل موعد الحصة ⏰','Student Name':'اسم الطالب','Day':'اليوم','Time':'الوقت','Date':'التاريخ',
 'Attendance Status':'حالة الحضور','Normal / Unspecified':'عادي / غير محدد','Present (✓)':'حاضر (✓)','Absent (✕)':'غائب (✕)','Cancelled (⟳)':'ملغاة (⟳)',
 'Horizontal Offset (px)':'الإزاحة الأفقية (px)','Save Changes 💾':'حفظ التغييرات 💾','Delete Slot 🗑️':'حذف الموعد 🗑️',
-/* edit student */
 'Edit Student':'تعديل الطالب','Billing Periods':'فترات الفوترة','Start Date':'تاريخ البدء',
 'Billing Cycle (every N weeks)':'دورة الفوترة (كل N أسبوع)','+ Add Price Period':'+ إضافة فترة سعر',
 'Show Account & Price Details in Print/Image':'عرض تفاصيل الحساب والسعر في الطباعة/الصورة',
@@ -898,19 +898,16 @@ const D={
 'Based on saved data — press "Save All Changes" first if you edited anything.':'مبني على البيانات المحفوظة — اضغط «حفظ كل التغييرات» أولاً إن عدّلت شيئاً.',
 '📅 Add a billing period and save to enable the payment period report.':'📅 أضف فترة فوترة واحفظ لتفعيل تقرير فترة الدفع.',
 'Distance not calculated yet':'لم تُحسب المسافة بعد',
-/* account statement */
 'No payment recorded yet — counted from the start':'لا توجد دفعة مسجّلة بعد — يُحسب من البداية',
 'Nothing owed.':'لا يوجد مبلغ مستحق.','Course':'الدورة','Dates':'التواريخ','Sessions':'الحصص','Total':'الإجمالي','Cancelled':'ملغاة',
 '• Tap a session to cancel it (not charged); tap again to restore.':'• اضغط على حصة لإلغائها (لا تُحتسب)، واضغط مجدداً لاستعادتها.',
 '• To compensate a cancelled session: drag its ⠿ and drop it onto the session that will run double (×2).':'• لتعويض حصة ملغاة: اسحب ⠿ الخاص بها وأسقطه على الحصة التي ستُضاعَف (×2).',
 '• Tap a badge to unmerge.':'• اضغط على الشارة لفك الدمج.',
-/* cards */
 'Official Weekly Schedule':'الجدول الأسبوعي الرسمي','Here are the assigned weekly session times:':'مواعيد الحصص الأسبوعية المحددة:',
 'No scheduled slots found for this student.':'لا توجد مواعيد مجدولة لهذا الطالب.','Amount Due:':'المبلغ المستحق:','Amount Due':'المبلغ المستحق',
 'Billing Cycle:':'دورة الفوترة:','Payment Period Schedule':'جدول فترة الدفع','No sessions':'لا توجد حصص',
 'Due Date:':'تاريخ الاستحقاق:','Status:':'الحالة:','Paid ✓':'مدفوع ✓','Not paid ✕':'غير مدفوع ✕','Due':'مستحق',
 'Account Statement':'كشف الحساب','✦ Thank you for trusting us with your education ✦':'✦ شكراً لثقتكم بنا في تعليمكم ✦',
-/* toasts / messages */
 'Home location saved ✅':'تم حفظ موقع المنزل ✅','Student location set ✅':'تم تحديد موقع الطالب ✅','Student location updated ✅':'تم تحديث موقع الطالب ✅',
 'Cannot merge into a cancelled session':'لا يمكن الدمج في حصة ملغاة',
 'This session already has a compensation, unmerge it first':'هذه الحصة لها تعويض بالفعل، فك الدمج أولاً',
@@ -923,15 +920,12 @@ const D={
 'Restore this backup? Current data will be replaced.':'استعادة هذه النسخة؟ سيتم استبدال البيانات الحالية.',
 'Delete student and all their records?':'حذف الطالب وكل سجلاته؟',
 "This browser doesn't support location detection":'هذا المتصفح لا يدعم تحديد الموقع','Please pick a date.':'الرجاء اختيار تاريخ.','No students to export.':'لا يوجد طلاب للتصدير.',
-/* map */
 '⏳ Finding your location...':'⏳ جارٍ تحديد موقعك...','⚠️ Could not get your location, drag the pin':'⚠️ تعذّر تحديد موقعك، حرّك الدبوس',
 '⏳ Saving location...':'⏳ جارٍ حفظ الموقع...','✅ Jumped to the pasted location':'✅ تم الانتقال إلى الموقع الملصق',
 '⏳ Searching...':'⏳ جارٍ البحث...','No results.':'لا توجد نتائج.',
 '🔎 Not found? Open on Google Maps and paste the coordinates here':'🔎 لم تجده؟ افتح خرائط جوجل والصق الإحداثيات هنا',
 "Short Google links can't be read here. Open it in your browser and paste the full link (contains @lat,lng) or the coordinates.":'لا يمكن قراءة روابط جوجل المختصرة هنا. افتحه في المتصفح والصق الرابط الكامل (يحتوي @lat,lng) أو الإحداثيات.'
 };
-
-/* phrase rules for dynamic strings */
 const R=[
 [/Counted after last payment: Course (\d+)/g,'محسوب بعد آخر دفعة: الدورة $1'],
 [/No payment recorded yet/g,'لا توجد دفعة مسجّلة بعد'],
@@ -955,8 +949,6 @@ function tr(s){
   else{out=core;for(const x of R)out=out.replace(x[0],x[1])}
   return m[1]+out+m[3];
 }
-
-/* ---- DOM translation with restore ---- */
 const recs=new WeakMap();
 function procText(n){
   const p=n.parentNode;if(!p||/^(SCRIPT|STYLE|TEXTAREA)$/.test(p.nodeName))return;
@@ -991,8 +983,6 @@ const mo=new MutationObserver(ms=>{
   attach();
 });
 function attach(){mo.observe(document.body,{childList:true,subtree:true,characterData:true})}
-
-/* ---- exported cards (print / image) ---- */
 function trHTML(h){
   if(LANG!=='ar')return h;
   h=h.replace(/text-align:\s*left/g,'text-align:@@').replace(/text-align:\s*right/g,'text-align:left').replace(/text-align:@@/g,'text-align:right');
@@ -1006,22 +996,15 @@ function trHTML(h){
 ['studentReportHTML','periodReportHTML','accLandHTML'].forEach(name=>{
   const f=window[name];window[name]=function(){return trHTML(f.apply(this,arguments))};
 });
-
-/* ---- dates in Arabic month names (Western digits) ---- */
 const ol=Date.prototype.toLocaleDateString;
 Date.prototype.toLocaleDateString=function(l,o){return ol.call(this,(LANG==='ar'&&l==='en-GB')?'ar-u-nu-latn':l,o)};
-
-/* ---- alert / confirm ---- */
 const oa=window.alert.bind(window),oc=window.confirm.bind(window);
 window.alert=m=>oa(LANG==='ar'?tr(String(m)):m);
 window.confirm=m=>oc(LANG==='ar'?tr(String(m)):m);
-
-/* ---- button + apply ---- */
 const btn=document.createElement('button');
 btn.id='langBtn';btn.className='action-btn';
 const hb=document.querySelector('header > div:last-child');hb.insertBefore(btn,hb.firstChild);
 btn.onclick=()=>setLang(LANG==='ar'?'en':'ar');
-
 function apply(){
   const ar=LANG==='ar';
   document.documentElement.lang=ar?'ar':'en';
@@ -1041,24 +1024,13 @@ function setLang(l){
 apply();
 })();
 </script>
+
 <script>
-/* ===== Smart Tutor: أرشيف الكورسات المنتهية ===== */
+/* ===== Archive of finished courses ===== */
 (function(){
 const T=(en,ar)=>document.documentElement.lang==='ar'?ar:en;
 const arch=()=>(db.archive=db.archive||[]);
 const DMS=86400000;
-
-const css=document.createElement('style');
-css.textContent=`
-.arc-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0}
-.arc-stat{background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:6px 8px;text-align:center}
-.arc-stat span{display:block;font-size:10px;color:#64748b}
-.arc-stat b{font-size:14px;color:#0f172a}
-.arc-btns{display:flex;gap:5px;margin-top:8px;flex-wrap:wrap}
-.arc-btns .action-btn{flex:1;margin:0;justify-content:center;padding:8px 4px}
-details.arc-d summary{cursor:pointer;font-size:11px;font-weight:bold;margin:6px 0;color:#334155}`;
-document.head.appendChild(css);
-
 const stTxt=p=>p===1?T('Paid ✓','مدفوع ✓'):p===2?T('Not paid ✕','غير مدفوع ✕'):T('Due','مستحق');
 
 function snap(s,cut){
@@ -1219,106 +1191,9 @@ new MutationObserver(label).observe(document.documentElement,{attributes:true,at
 label();
 })();
 </script>
+
 <script>
-/* ===== Smart Tutor: تخزين دائم + تذكير النسخ الاحتياطي ===== */
-(function(){
-const T=(en,ar)=>document.documentElement.lang==='ar'?ar:en;
-const KEY='tutor_backup_meta',DAY=864e5;
-let meta={last:0,changes:0};
-try{meta=Object.assign(meta,JSON.parse(localStorage.getItem(KEY)))}catch(e){}
-const saveMeta=()=>{try{localStorage.setItem(KEY,JSON.stringify(meta))}catch(e){}};
-let persisted=false;
-
-async function askPersist(){
-  try{
-    if(navigator.storage&&navigator.storage.persist){
-      persisted=(await navigator.storage.persisted())||(await navigator.storage.persist());
-    }
-  }catch(e){}
-  label();
-}
-
-const photoSrc=()=>{const s=$('teacherImg').src;return s.indexOf('data:image/jpeg')===0?s:undefined};
-function applyPhoto(){
-  if(!db.teacherPhoto)return;
-  const url=db.teacherPhoto;delete db.teacherPhoto;
-  $('teacherImg').src=url;
-  photoDB().then(d=>{if(d)d.transaction('photos','readwrite').objectStore('photos').put(url,'teacherImg')});
-}
-
-async function backup(share){
-  const data=JSON.stringify(Object.assign({},db,{teacherPhoto:photoSrc()}),null,2);
-  const name=`smart_tutor_backup_${today()}.json`;
-  if(share&&navigator.canShare&&navigator.share){
-    const f=new File([data],name,{type:'application/json'});
-    if(navigator.canShare({files:[f]})){
-      try{await navigator.share({files:[f],title:name});done();return}
-      catch(e){if(e&&e.name==='AbortError')return}
-    }
-  }
-  const a=document.createElement('a');
-  a.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));
-  a.download=name;document.body.appendChild(a);a.click();a.remove();done();
-}
-function done(){
-  meta.last=Date.now();meta.changes=0;saveMeta();
-  const b=document.getElementById('bkBanner');if(b)b.style.display='none';
-  label();showToast(T('Backup saved ✅','تم حفظ النسخة الاحتياطية ✅'));
-}
-window.exportBackup=()=>backup(false);
-
-const isDue=()=>(db.students.length||(db.archive||[]).length)&&(!meta.last||Date.now()-meta.last>7*DAY||meta.changes>=30);
-function check(){
-  let b=document.getElementById('bkBanner');
-  if(!isDue()){if(b)b.style.display='none';return}
-  if(!b){
-    b=document.createElement('div');b.id='bkBanner';
-    b.style.cssText='position:fixed;left:10px;right:10px;bottom:70px;z-index:3500;background:#1E293B;color:#fff;border:2px solid #FACC15;border-radius:12px;padding:10px 12px;box-shadow:0 4px 16px rgba(0,0,0,.5);font-size:12px';
-    document.body.appendChild(b);
-  }
-  b.innerHTML=`<div style="font-weight:bold;margin-bottom:6px">💾 ${meta.last?T('Time for a backup','حان وقت النسخة الاحتياطية'):T('You have no backup yet','ما عندك نسخة احتياطية بعد')}</div>
-<div style="color:#94a3b8;font-size:11px;margin-bottom:8px">${T('Send it to WhatsApp / Drive so it survives clearing browser data.','ابعتها على واتساب / درايف عشان تفضل موجودة حتى لو اتمسحت بيانات المتصفح.')}</div>
-<div style="display:flex;gap:6px"><button class="action-btn" style="flex:1;margin:0;justify-content:center;background:#0ea5e9;color:#fff" id="bkShare">📤 ${T('Share','مشاركة')}</button>
-<button class="action-btn" style="flex:1;margin:0;justify-content:center;background:#10b981;color:#fff" id="bkDl">📥 ${T('Download','تنزيل')}</button>
-<button class="action-btn" style="margin:0;background:#475569;color:#fff" id="bkLater">✕</button></div>`;
-  b.style.display='block';
-  document.getElementById('bkShare').onclick=()=>backup(true);
-  document.getElementById('bkDl').onclick=()=>backup(false);
-  document.getElementById('bkLater').onclick=()=>{b.style.display='none'};
-}
-
-const _save=window.save;
-window.save=function(){
-  applyPhoto();meta.changes++;saveMeta();
-  const r=_save.apply(this,arguments);setTimeout(check,500);return r;
-};
-
-const sb=document.getElementById('sidebar');
-const exp=[...sb.querySelectorAll('button')].find(x=>(x.getAttribute('onclick')||'').indexOf('exportBackup')>-1);
-const card=exp&&exp.parentElement;
-if(card){
-  const st=document.createElement('div');st.id='bkStatus';
-  st.style.cssText='font-size:11px;color:#64748b;margin-top:8px;line-height:1.6';
-  const sh=document.createElement('button');
-  sh.className='action-btn';sh.style.cssText='width:100%;margin:8px 0 0;background:#0ea5e9;color:#fff;justify-content:center';
-  sh.id='bkShareBtn';sh.onclick=()=>backup(true);
-  card.appendChild(sh);card.appendChild(st);
-}
-function label(){
-  const s=document.getElementById('bkStatus'),b=document.getElementById('bkShareBtn');
-  if(b)b.textContent='📤 '+T('Share backup (WhatsApp / Drive)','مشاركة نسخة (واتساب / درايف)');
-  if(s)s.innerHTML=(meta.last?T('Last backup: ','آخر نسخة: ')+new Date(meta.last).toLocaleDateString('en-GB'):T('No backup yet','لا توجد نسخة بعد'))
-    +'<br>'+T('Persistent storage: ','التخزين الدائم: ')+(persisted?'✅':'⚠️');
-}
-new MutationObserver(label).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
-
-askPersist();
-document.addEventListener('pointerdown',()=>{if(!persisted)askPersist()},{once:true});
-label();setTimeout(check,3000);
-})();
-</script>
-<script>
-/* ===== Smart Tutor: تخزين دائم + نسخة احتياطية (بدون تنبيه) + تاريخ بداية مرن ===== */
+/* ===== Persistent storage + backup + flexible per-student start date ===== */
 (function(){
 const T=(en,ar)=>document.documentElement.lang==='ar'?ar:en;
 const D1=864e5,WK=7*D1,KEY='tutor_backup_meta';
@@ -1328,7 +1203,6 @@ try{meta=Object.assign(meta,JSON.parse(localStorage.getItem(KEY)))}catch(e){}
 const saveMeta=()=>{try{localStorage.setItem(KEY,JSON.stringify(meta))}catch(e){}};
 let persisted=false;
 
-/* ---------- 1) تخزين دائم ---------- */
 async function askPersist(){
   try{
     if(navigator.storage&&navigator.storage.persist)
@@ -1337,7 +1211,6 @@ async function askPersist(){
   label();
 }
 
-/* ---------- 2) نسخة احتياطية (مع صورة المعلم) ---------- */
 const photoSrc=()=>{const s=$('teacherImg').src;return s.indexOf('data:image/jpeg')===0?s:undefined};
 function applyPhoto(){
   if(!db.teacherPhoto)return;
@@ -1365,8 +1238,7 @@ function done(){
 }
 window.exportBackup=()=>backup(false);
 
-const sb=document.getElementById('sidebar');
-const exp=[...sb.querySelectorAll('button')].find(x=>(x.getAttribute('onclick')||'').indexOf('exportBackup')>-1);
+const exp=[...$('sidebar').querySelectorAll('button')].find(x=>(x.getAttribute('onclick')||'').indexOf('exportBackup')>-1);
 const card=exp&&exp.parentElement;
 if(card){
   const st=document.createElement('div');st.id='bkStatus';
@@ -1377,14 +1249,14 @@ if(card){
   card.appendChild(sh);card.appendChild(st);
 }
 function label(){
-  const s=document.getElementById('bkStatus'),b=document.getElementById('bkShareBtn');
+  const s=$('bkStatus'),b=$('bkShareBtn');
   if(b)b.textContent='📤 '+T('Share backup (WhatsApp / Drive)','مشاركة نسخة (واتساب / درايف)');
   if(s)s.innerHTML=(meta.last?T('Last backup: ','آخر نسخة: ')+new Date(meta.last).toLocaleDateString('en-GB'):T('No backup yet','لا توجد نسخة بعد'))
     +'<br>'+T('Persistent storage: ','التخزين الدائم: ')+(persisted?'✅':'⚠️');
 }
 new MutationObserver(label).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
 
-/* ---------- 3) تاريخ بداية مرن لكل طالب ---------- */
+/* flexible start date per student */
 function norm(e){
   const base=ymdToUTC(db.courseStartDate);
   if(base==null||e==null)return e;
@@ -1436,8 +1308,6 @@ window.render=function(){
   try{_r.apply(this,arguments)}finally{db.students.forEach((s,i)=>{s.periods=bak[i]})}
   $('sDate').value=touched?keep:today();
 };
-
-/* ---------- 4) ربط الحفظ ---------- */
 const _s=window.save;
 window.save=function(){applyPhoto();fixBase();return _s.apply(this,arguments)};
 
@@ -1459,5 +1329,4 @@ label();
 })();
 </script>
 </body>
-style>
 </html>
