@@ -1706,5 +1706,89 @@ ${cur?`<button class="action-btn" style="width:100%;margin:0 0 8px;padding:12px;
   };
 })();
 </script>
+<script>
+/* ===== Mobile-friendly account statement (image + PDF) ===== */
+(function(){
+  const W=480,MM=0.26458;
+
+  function mobilize(html){
+    const t=document.createElement('template');
+    t.innerHTML=html.trim();
+    const root=t.content.firstElementChild;
+    if(!root)return html;
+    root.style.width=W+'px';
+    root.style.padding='16px 14px';
+    root.style.margin='0 auto';
+    [...root.children].forEach(c=>{
+      const st=c.getAttribute('style')||'';
+      if(/align-items:\s*flex-start/.test(st)){
+        const tbs=c.querySelectorAll('table');
+        if(tbs.length){
+          const body=tbs[0].querySelector('tbody');
+          for(let i=1;i<tbs.length;i++){
+            tbs[i].querySelectorAll('tbody tr').forEach(r=>body.appendChild(r));
+            tbs[i].remove();
+          }
+          tbs[0].style.width='100%';
+          tbs[0].querySelectorAll('td').forEach(x=>x.style.whiteSpace='nowrap');
+        }
+        c.style.display='block';
+      }else if(/gap:\s*10px/.test(st)&&!/justify-content/.test(st)){
+        c.style.flexDirection='column';
+        c.querySelectorAll('div').forEach(d=>d.style.minWidth='0');
+      }
+    });
+    root.querySelectorAll('td,th').forEach(x=>{x.style.padding='4px 4px';x.style.fontSize='11px'});
+    return t.innerHTML;
+  }
+
+  const _al=window.accLandHTML;
+  window.accLandHTML=function(){return mobilize(_al.apply(this,arguments))};
+
+  /* PDF: one long phone-sized page per student */
+  window.printAccountReport=function(){
+    const sel=accSelection();if(!sel)return;
+    const c=$('studentPrintContainer');
+    c.innerHTML=sel.students.map(st=>`<div class="acc-page">${accLandHTML(computeStatement(st,sel.cutoff),sel.cutoff)}</div>`).join('');
+    c.style.cssText=`display:block;position:absolute;left:-99999px;top:0;width:${W}px;visibility:hidden`;
+    let maxH=0;
+    c.querySelectorAll('.acc-page').forEach(p=>{maxH=Math.max(maxH,p.firstElementChild.offsetHeight)});
+    c.style.cssText='';
+    const pages=c.querySelectorAll('.acc-page');
+    pages.forEach((p,i)=>{
+      p.style.cssText=`width:${W}px;height:${maxH}px;overflow:hidden;background:#0f172a;margin:0 auto;${i<pages.length-1?'page-break-after:always;':''}`;
+    });
+    document.body.classList.add('print-single');
+    const st=setPageStyle(`size:${Math.round(W*MM)}mm ${Math.ceil(maxH*MM)+2}mm;margin:0`);
+    const done=()=>{st.remove();document.body.classList.remove('print-single');removeEventListener('afterprint',done)};
+    addEventListener('afterprint',done);
+    setTimeout(()=>print(),150);
+  };
+
+  /* Image: render at phone width */
+  window.accountImages=async function(share){
+    const sel=accSelection();if(!sel)return;
+    if(typeof html2canvas==='undefined'){alert('The image library could not be loaded.');return}
+    showToast('Preparing image…');
+    try{
+      const files=[],date=$('accDate').value;
+      for(const st of sel.students){
+        const canvas=await cardCanvas(accLandHTML(computeStatement(st,sel.cutoff),sel.cutoff),W);
+        files.push({name:`Account_${cleanName(st.name)}_${date}.png`,blob:await new Promise(r=>canvas.toBlob(r,'image/png')),canvas});
+      }
+      if(share&&navigator.canShare&&navigator.share){
+        const list=files.map(f=>new File([f.blob],f.name,{type:'image/png'}));
+        if(navigator.canShare({files:list})){try{await navigator.share({files:list,title:'Account Statement'});return}catch(e){if(e&&e.name==='AbortError')return}}
+      }
+      for(const f of files){
+        const a=document.createElement('a');a.download=f.name;a.href=f.canvas.toDataURL('image/png');
+        document.body.appendChild(a);a.click();a.remove();
+        if(files.length>1)await new Promise(r=>setTimeout(r,400));
+      }
+      showToast('Image saved ✅');
+    }catch(e){alert('Could not create the image. Please try again.')}
+  };
+})();
+</script>
 </body>
 </html>
