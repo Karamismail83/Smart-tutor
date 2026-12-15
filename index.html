@@ -1548,5 +1548,168 @@ html body header button[onclick^="toggleSidebar"]::before{content:"➕"}
 html body header #langBtn{font-size:8px!important;font-weight:bold;flex-direction:column!important;white-space:normal!important;text-align:center}
 html body header .acc-icon-btn{font-size:16px!important}
 </style>
+<script>
+/* ===== Coloured calendar of taken sessions, inside the student account ===== */
+(function(){
+  const T=(en,ar)=>document.documentElement.lang==='ar'?ar:en;
+  const DAY=86400000;
+  const res=$('accountResult');
+  if(!res||$('stcalBar'))return;
+  let mode='table',cur=null,selDay=null;
+
+  const bar=document.createElement('div');bar.id='stcalBar';
+  bar.innerHTML='<button type="button" class="action-btn" id="stcalBtnTable" onclick="__stCalSetMode(\'table\')"></button>'
+    +'<button type="button" class="action-btn" id="stcalBtnCal" onclick="__stCalSetMode(\'calendar\')"></button>';
+  const view=document.createElement('div');view.id='stcalView';
+  res.parentNode.insertBefore(bar,res);
+  res.parentNode.insertBefore(view,res);
+
+  const localTodayMs=()=>{const n=new Date();return Date.UTC(n.getFullYear(),n.getMonth(),n.getDate())};
+  const monthOf=ms=>{const d=new Date(ms);return{y:d.getUTCFullYear(),m:d.getUTCMonth()}};
+  const safeColor=c=>/^#[0-9a-f]{3,8}$/i.test(c||'')?c:'#3b82f6';
+
+  const STATUS={
+    taken:{bg:'#16a34a',en:'Taken',ar:'أخذها'},
+    cancelled:{bg:'#94a3b8',en:'Cancelled',ar:'ملغاة'},
+    compensated:{bg:'#318CE7',en:'Compensated (double)',ar:'تعويض (مضاعفة)'},
+    extra:{bg:'#318CE7',en:'Extra session',ar:'حصة إضافية'},
+    upcoming:{bg:'#64748b',en:'Upcoming',ar:'قادمة'},
+    off:{bg:'#6366f1',en:'Holiday / break',ar:'إجازة / توقف'}
+  };
+  const stLabel=k=>T(STATUS[k].en,STATUS[k].ar);
+
+  function collect(s,cutoff){
+    const canc=s.cancelledSessions||{},ms=s.mergedSessions||{},ex=s.extraSessions||{},mv=s.movedSessions||{};
+    const src2t={};
+    Object.keys(ms).forEach(t=>(ms[t]||[]).forEach(x=>{if(canc[x])src2t[x]=t}));
+    const perWeek=(s.schedules||[]).filter(sc=>JS_DAY[sc.day]!=null).length;
+    const todayMs=localTodayMs(),sessions=[];
+    getPeriods(s,true).forEach(g=>{
+      const total=g.isPartial?perWeek*g.cycle:g.sessions.length;
+      const rate=total?g.price/total:0;
+      g.sessions.forEach(se=>{
+        const k=sk(se.date,se.time),m=mv[k];
+        const eff=(m&&m.date!=null)?m.date:se.date;
+        if(eff>cutoff&&eff<=todayMs)return;
+        const isCanc=!!canc[k];
+        const mergedN=isCanc?0:(ms[k]||[]).filter(x=>canc[x]).length;
+        const extraN=isCanc?0:(Number(ex[k])||0);
+        const mult=isCanc?0:1+mergedN+extraN;
+        const status=isCanc?'cancelled':(eff>todayMs?'upcoming':(mergedN>0?'compensated':(extraN>0?'extra':'taken')));
+        const price=isCanc?0:round2(rate*mult);
+        sessions.push({orig:se.date,eff,time:se.time,day:se.day,status,mult,moved:!!(m&&m.date!=null),to:src2t[k]||null,price,course:g.number});
+      });
+    });
+    return sessions;
+  }
+
+  function offWeek(s,ms){
+    const b=ymdToUTC(db.courseStartDate);if(b==null)return false;
+    const i=Math.floor((ms-b)/(7*DAY));
+    return i>=0&&((db.holidays||[]).includes(i)||(s.financialMap||{})[i]==3);
+  }
+  function dayStatus(list){
+    const live=list.filter(x=>x.status!=='cancelled');
+    if(!live.length)return'cancelled';
+    if(live.some(x=>x.status==='compensated'||x.status==='extra'||x.mult>1))return'double';
+    if(live.some(x=>x.status==='taken'))return'session';
+    return'upcoming';
+  }
+  const CLS={session:'stcal-session',double:'stcal-double',cancelled:'stcal-cancelled',upcoming:'stcal-upcoming'};
+
+  function render(){
+    const sel=$('accStudent').value,cutoff=ymdToUTC($('accDate').value);
+    if(sel==='all'||cutoff==null){
+      view.innerHTML=db.students.length
+        ?'<div style="font-size:11px;color:#64748b;margin-bottom:6px">'+T('Choose a student to see the calendar','اختر طالباً لعرض التقويم')+'</div>'
+          +db.students.map(s=>`<button type="button" class="action-btn stcal-pick" onclick="__stCalPick(${s.id})"><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:${safeColor(s.color)}"></span> ${escHtml(s.name)}</button>`).join('')
+        :'<div style="font-size:11px;color:#64748b">'+T('No students yet.','لا يوجد طلاب.')+'</div>';
+      return;
+    }
+    const s=db.students.find(x=>String(x.id)===sel);if(!s){view.innerHTML='';return}
+    const list=collect(s,cutoff);
+    if(!cur)cur=monthOf(localTodayMs());
+    const byDay={};
+    list.forEach(x=>(byDay[x.eff]=byDay[x.eff]||[]).push(x));
+    const inMonth=list.filter(x=>{const m=monthOf(x.eff);return m.y===cur.y&&m.m===cur.m});
+    const cnt=f=>inMonth.filter(f).length;
+    const first=Date.UTC(cur.y,cur.m,1),n=new Date(Date.UTC(cur.y,cur.m+1,0)).getUTCDate();
+    const off=(new Date(first).getUTCDay()+1)%7,tdy=localTodayMs();
+    const loc=document.documentElement.lang==='ar'?'ar-u-nu-latn':'en-GB';
+    const label=new Date(first).toLocaleDateString(loc,{month:'long',year:'numeric',timeZone:'UTC'});
+    const wd=document.documentElement.lang==='ar'
+      ?['السبت','الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة']
+      :['Sat','Sun','Mon','Tue','Wed','Thu','Fri'];
+    let cells='';
+    for(let i=0;i<off;i++)cells+='<div></div>';
+    for(let d=1;d<=n;d++){
+      const ms=Date.UTC(cur.y,cur.m,d),l=byDay[ms]||[];
+      let cls='stcal-day',extra='';
+      if(l.length){
+        cls+=' '+CLS[dayStatus(l)];
+        const tot=l.filter(x=>x.status!=='cancelled').reduce((a,x)=>a+x.mult,0);
+        if(tot>1)extra+=`<span class="stcal-badge">×${tot}</span>`;
+        if(l.some(x=>x.moved))extra+='<span class="stcal-moved"></span>';
+        extra+='<div class="stcal-dots">'+l.slice(0,4).map(()=>'<i class="stcal-dot"></i>').join('')+'</div>';
+      }else if(offWeek(s,ms))cls+=' stcal-off';
+      if(ms===tdy)cls+=' stcal-today';
+      if(ms===selDay)cls+=' stcal-sel';
+      cells+=`<div class="${cls}" onclick="__stCalSel(${ms})"><span class="stcal-num">${d}</span>${extra}</div>`;
+    }
+    const legend=[['#16a34a',T('Taken','أخذها')],['#318CE7',T('Double / extra','مضاعفة / إضافية')],['#e5e7eb',T('Cancelled / break','ملغاة / إجازة')],['#fff',T('Upcoming (dashed)','قادمة (متقطع)')]]
+      .map(x=>`<span><i style="background:${x[0]}"></i>${x[1]}</span>`).join('');
+    let details='';
+    if(selDay!=null){
+      const l=byDay[selDay]||[];
+      const rows=l.length?l.map(x=>`<div class="stcal-row"><span class="stcal-chip" style="background:${STATUS[x.status].bg}">${stLabel(x.status)}</span><b>${x.time}</b><span>${x.status==='cancelled'?T('Not charged','لا تُحتسب'):money(x.price)}</span>${x.mult>1?`<span class="stcal-badge" style="position:static">×${x.mult}</span>`:''}${x.moved?'<span>📅</span>':''}${x.to?`<span style="color:#b45309">↪ ${keyLabel(x.to)}</span>`:''}
+<span style="flex:1"></span>
+<button type="button" class="action-btn" style="margin:0;padding:5px 9px;background:${x.status==='cancelled'?'#16a34a':'#ef4444'};color:#fff" onclick="__stCalCancel(${s.id},${x.orig},'${x.time}')">${x.status==='cancelled'?T('Restore','استعادة'):T('Cancel','إلغاء')}</button>${x.status==='cancelled'?'':`<button type="button" class="action-btn" style="margin:0 4px;padding:5px 9px;background:#6366f1;color:#fff" onclick="openMoveSession(${s.id},${x.orig},'${x.time}')">📅</button>`}</div>`).join('')
+        :`<div style="font-size:11px;color:#64748b">${offWeek(s,selDay)?stLabel('off'):T('No sessions on this day.','لا توجد حصص في هذا اليوم.')}</div>`;
+      details=`<div class="stcal-details" style="border-inline-start:4px solid ${safeColor(s.color)}"><h4>${fmtUTC(selDay,{weekday:'long',day:'numeric',month:'short',year:'numeric'})}</h4>${rows}</div>`;
+    }
+    view.innerHTML=`<div class="stcal-nav"><button type="button" class="action-btn" onclick="__stCalNav(-1)">›</button><div class="stcal-month">${label}</div><button type="button" class="action-btn" onclick="__stCalNav(1)">‹</button><button type="button" class="action-btn stcal-today" onclick="__stCalToday()">${T('Today','اليوم')}</button></div>
+<div class="stcal-sum"><div class="stcal-stat"><span>${T('Taken','أخذها')}</span><b>${cnt(x=>x.status==='taken'||x.status==='compensated'||x.status==='extra')}</b></div><div class="stcal-stat"><span>${T('Cancelled','ملغاة')}</span><b>${cnt(x=>x.status==='cancelled')}</b></div><div class="stcal-stat"><span>${T('Double','مضاعفة')}</span><b>${cnt(x=>x.mult>1)}</b></div><div class="stcal-stat"><span>${T('Upcoming','قادمة')}</span><b>${cnt(x=>x.status==='upcoming')}</b></div></div>
+<div class="stcal-grid">${wd.map(w=>`<div class="stcal-wd">${w}</div>`).join('')}${cells}</div>
+<div class="stcal-legend">${legend}</div>${details}`;
+  }
+
+  function labels(){
+    $('stcalBtnTable').textContent='📋 '+T('Table','جدول');
+    $('stcalBtnCal').textContent='🗓️ '+T('Calendar','تقويم');
+  }
+  function applyMode(){
+    res.style.display=mode==='table'?'':'none';
+    view.style.display=mode==='calendar'?'block':'none';
+    $('stcalBtnTable').classList.toggle('stcal-on',mode==='table');
+    $('stcalBtnCal').classList.toggle('stcal-on',mode==='calendar');
+    labels();
+    if(mode==='calendar')render();
+  }
+
+  window.__stCalSetMode=m=>{mode=m;applyMode()};
+  window.__stCalNav=d=>{
+    if(!cur)cur=monthOf(localTodayMs());
+    const t=new Date(Date.UTC(cur.y,cur.m+d,1));cur={y:t.getUTCFullYear(),m:t.getUTCMonth()};selDay=null;render();
+  };
+  window.__stCalToday=()=>{cur=monthOf(localTodayMs());selDay=localTodayMs();render()};
+  window.__stCalSel=ms=>{selDay=(selDay===ms)?null:ms;render()};
+  window.__stCalPick=id=>{$('accStudent').value=String(id);runAccount()};
+  window.__stCalCancel=(id,d,t)=>toggleCancelSession(id,d,t);
+
+  const _ra=window.runAccount;
+  window.runAccount=function(){
+    _ra.apply(this,arguments);
+    labels();
+    if(mode==='calendar')render();
+  };
+  const _oa=window.openAccount;
+  window.openAccount=function(){cur=null;selDay=null;return _oa.apply(this,arguments)};
+
+  new MutationObserver(()=>{labels();if(mode==='calendar')render()}).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
+  applyMode();
+})();
+</script>
+</body>
+</html>
 </body>
 </html>
