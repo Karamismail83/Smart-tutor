@@ -2022,5 +2022,77 @@ ${a.c?'':`<button type="button" class="action-btn" style="background:#f97316" on
   watch();enhance();
 })();
 </script>
+<style>
+#dayMenu{position:fixed;z-index:9000;background:#fff;border:2px solid #0f172a;border-radius:12px;padding:8px;box-shadow:0 6px 22px rgba(0,0,0,.45);width:210px;color:#0f172a}
+#dayMenu h5{margin:0 0 6px;font-size:12px;text-align:center}
+#dayMenu select{margin:0 0 6px;padding:6px}
+#dayMenu button{display:block;width:100%;margin:0 0 5px;padding:9px;justify-content:center;color:#fff}
+.stcal-day{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
+</style>
+<script>
+/* ===== ضغط مطوّل على اليوم: مفردة / مضاعفة / ملغي ===== */
+(function(){
+  const view=$('stcalView');if(!view)return;
+  const T=(en,ar)=>document.documentElement.lang==='ar'?ar:en;
+  const stu=id=>db.students.find(x=>x.id===id);
+  const norm=l=>(l||[]).map(x=>typeof x==='string'?{t:x,m:1,c:false}:x);
+  let timer=null,fired=false,sx=0,sy=0;
+
+  const closeMenu=()=>{const m=$('dayMenu');if(m)m.remove()};
+  const stop=()=>clearTimeout(timer);
+
+  function openMenu(ms,x,y){
+    const s=stu(+$('accStudent').value);if(!s)return;
+    closeMenu();
+    const has=norm((s.addedSessions||{})[ms]).length>0;
+    const m=document.createElement('div');m.id='dayMenu';
+    m.innerHTML=`<h5>${fmtUTC(ms,{weekday:'long',day:'numeric',month:'short'})}</h5>
+<select id="dayMenuTime">${timeOptions()}</select>
+<button type="button" class="action-btn" style="background:#16a34a" onclick="__dayMenu(${s.id},${ms},'single')">✅ ${T('Single session','حصة مفردة')}</button>
+<button type="button" class="action-btn" style="background:#f97316" onclick="__dayMenu(${s.id},${ms},'double')">✅✅ ${T('Double session','حصة مضاعفة')}</button>
+<button type="button" class="action-btn" style="background:#64748b" onclick="__dayMenu(${s.id},${ms},'cancel')">✕ ${T('Cancelled','ملغي')}</button>
+${has?`<button type="button" class="action-btn" style="background:#ef4444" onclick="__dayMenu(${s.id},${ms},'clear')">🗑️ ${T('Clear added','مسح المضاف')}</button>`:''}
+<button type="button" class="action-btn" style="background:#e2e8f0;color:#000;margin:0" onclick="__dayMenuClose()">${T('Close','إغلاق')}</button>`;
+    document.body.appendChild(m);
+    const w=m.offsetWidth,h=m.offsetHeight;
+    m.style.left=Math.max(6,Math.min(x-w/2,innerWidth-w-6))+'px';
+    m.style.top=Math.max(6,Math.min(y-20,innerHeight-h-6))+'px';
+  }
+
+  /* حصص اليوم الأصلية (من الجدول) يتم إلغاؤها/استعادتها، ولو مفيش حصة أصلية بنضيف حصة ملغاة */
+  window.__dayMenu=(id,ms,op)=>{
+    const s=stu(id);if(!s)return;
+    const t=$('dayMenuTime').value;
+    commitChange();
+    s.addedSessions=s.addedSessions||{};
+    if(op==='clear'){delete s.addedSessions[ms]}
+    else{
+      const l=s.addedSessions[ms]=norm(s.addedSessions[ms]);
+      l.push({t,m:op==='double'?2:1,c:op==='cancel'});
+    }
+    save();closeMenu();runAccount();
+    showToast(T('Done ✅','تم ✅'));
+  };
+  window.__dayMenuClose=closeMenu;
+
+  view.addEventListener('pointerdown',e=>{
+    const d=e.target.closest('.stcal-day');
+    stop();fired=false;if(!d)return;
+    const mm=/__stCalSel\((\d+)\)/.exec(d.getAttribute('onclick')||'');if(!mm)return;
+    sx=e.clientX;sy=e.clientY;
+    timer=setTimeout(()=>{
+      fired=true;
+      if(navigator.vibrate)navigator.vibrate(40);
+      openMenu(+mm[1],sx,sy);
+    },600);
+  });
+  view.addEventListener('pointermove',e=>{if(Math.hypot(e.clientX-sx,e.clientY-sy)>10)stop()});
+  ['pointerup','pointercancel','pointerleave'].forEach(n=>view.addEventListener(n,stop));
+  /* لو حصل ضغط مطوّل ما نفتحش تفاصيل اليوم بالضغطة العادية */
+  view.addEventListener('click',e=>{if(fired){e.stopPropagation();e.preventDefault();fired=false}},true);
+  view.addEventListener('contextmenu',e=>{if(e.target.closest('.stcal-day'))e.preventDefault()});
+  document.addEventListener('pointerdown',e=>{if(!e.target.closest('#dayMenu')&&!e.target.closest('.stcal-day'))closeMenu()});
+})();
+</script>
 </body>
 </html>
