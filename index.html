@@ -1663,5 +1663,48 @@ ${cur?`<button class="action-btn" style="width:100%;margin:0 0 8px;padding:12px;
   };
 })();
 </script>
+<script>
+/* ===== Extra session button (+) ===== */
+(function(){
+  window.addExtraSession=function(id,dateMs,time){
+    const s=db.students.find(x=>x.id===id);if(!s)return;
+    const k=sk(dateMs,time);
+    if((s.cancelledSessions||{})[k]){showToast('Cannot add to a cancelled session');return}
+    commitChange();
+    s.extraSessions=s.extraSessions||{};
+    s.extraSessions[k]=(Number(s.extraSessions[k])||0)+1;
+    save();runAccount();
+    showToast('✅ +1 → ×'+(1+s.extraSessions[k]));
+  };
+
+  const _un=window.unmergeSession;
+  window.unmergeSession=function(id,d,t,asTarget){
+    const s=db.students.find(x=>x.id===id);
+    if(s&&asTarget){
+      const k=sk(d,t),ex=s.extraSessions||{};
+      if(Number(ex[k])>0){
+        commitChange();
+        ex[k]--;if(ex[k]<=0)delete ex[k];
+        save();runAccount();return;
+      }
+    }
+    return _un.apply(this,arguments);
+  };
+
+  const _ra=window.runAccount;
+  window.runAccount=function(){
+    _ra.apply(this,arguments);
+    document.querySelectorAll('#accountResult tr[data-sid]').forEach(tr=>{
+      if((tr.getAttribute('style')||'').indexOf('fee2e2')>-1)return;
+      const cell=tr.children[4];if(!cell||cell.querySelector('.acc-plus'))return;
+      const b=document.createElement('span');
+      b.className='acc-badge acc-plus';b.style.background='#0ea5e9';b.textContent='＋';
+      b.title='حصة إضافية في نفس اليوم';
+      b.onclick=e=>{e.stopPropagation();addExtraSession(+tr.dataset.sid,+tr.dataset.date,tr.dataset.time)};
+      cell.appendChild(b);
+    });
+  };
+})();
+</script>
 </body>
 </html>
