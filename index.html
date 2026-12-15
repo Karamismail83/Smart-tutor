@@ -1708,6 +1708,42 @@ html body header .acc-icon-btn{font-size:16px!important}
   new MutationObserver(()=>{labels();if(mode==='calendar')render()}).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
   applyMode();
 })();
+<style>
+#stcalBar{display:flex;gap:6px;margin:10px 0 4px}
+#stcalBar button{flex:1;margin:0;padding:10px 6px;justify-content:center;background:#e2e8f0;color:#0f172a}
+#stcalBar button.stcal-on{background:#0f172a;color:#facc15}
+#stcalView{display:none;margin-top:8px;color:#1e293b}
+.stcal-nav{display:flex;align-items:center;gap:6px;margin-bottom:8px}
+.stcal-nav .stcal-month{flex:1;text-align:center;font-weight:900;font-size:15px;color:#0f172a}
+.stcal-nav button{margin:0;padding:8px 12px;justify-content:center;background:#0f172a;color:#fff}
+.stcal-nav button.stcal-today{background:#facc15;color:#000}
+.stcal-sum{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-bottom:8px}
+.stcal-stat{background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:6px 4px;text-align:center}
+.stcal-stat span{display:block;font-size:9.5px;color:#64748b}
+.stcal-stat b{font-size:13px;color:#0f172a}
+.stcal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.stcal-wd{text-align:center;font-size:10px;font-weight:bold;color:#64748b;padding:2px 0}
+.stcal-day{position:relative;min-height:52px;border:2px solid #e2e8f0;border-radius:9px;background:#fff;color:#0f172a;font-size:13px;font-weight:bold;cursor:pointer;padding:4px 2px 14px;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+.stcal-day .stcal-num{display:block;line-height:1.1}
+.stcal-day.stcal-session{background:#16a34a;border-color:#15803d;color:#fff}
+.stcal-day.stcal-double{background:#318CE7;border-color:#1d6fb8;color:#fff}
+.stcal-day.stcal-cancelled,.stcal-day.stcal-off{background:#e5e7eb;border-color:#cbd5e1;color:#64748b}
+.stcal-day.stcal-cancelled .stcal-num{text-decoration:line-through}
+.stcal-day.stcal-upcoming{background:#fff;border:2px dashed #94a3b8;color:#475569}
+.stcal-day.stcal-today{box-shadow:0 0 0 2px #0f172a inset}
+.stcal-day.stcal-sel{outline:3px solid #facc15;outline-offset:-1px}
+.stcal-badge{position:absolute;top:2px;inset-inline-end:3px;font-size:9px;font-weight:900;background:#0f172a;color:#facc15;border-radius:7px;padding:0 4px;line-height:1.5}
+.stcal-moved{position:absolute;top:3px;inset-inline-start:4px;width:8px;height:8px;border-radius:50%;background:#0f172a;border:1.5px solid #fff}
+.stcal-dots{position:absolute;bottom:4px;left:0;right:0;display:flex;gap:2px;justify-content:center}
+.stcal-dot{width:7px;height:7px;border-radius:50%;background:currentColor;opacity:.75}
+.stcal-legend{display:flex;flex-wrap:wrap;gap:4px 10px;margin:8px 0 2px;font-size:10.5px;color:#334155}
+.stcal-legend i{display:inline-block;width:11px;height:11px;border-radius:3px;vertical-align:-1px;margin-inline-end:3px;border:1px solid rgba(15,23,42,.3)}
+.stcal-details{margin-top:10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:10px}
+.stcal-details h4{margin:0 0 6px;font-size:13px;color:#0f172a}
+.stcal-row{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:7px 8px;margin-bottom:6px;font-size:11.5px}
+.stcal-chip{border-radius:8px;padding:1px 7px;font-size:10px;font-weight:bold;color:#fff}
+.stcal-pick{display:block;width:100%;margin:0 0 6px;padding:11px;justify-content:flex-start;background:#f1f5f9;color:#0f172a}
+</style>
 </script>
 </body>
 </html>
