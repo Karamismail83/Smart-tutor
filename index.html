@@ -2094,5 +2094,212 @@ ${has?`<button type="button" class="action-btn" style="background:#ef4444" oncli
   document.addEventListener('pointerdown',e=>{if(!e.target.closest('#dayMenu')&&!e.target.closest('.stcal-day'))closeMenu()});
 })();
 </script>
+<script>
+/* ===== طباعة / صورة / مشاركة كالندر الطالب لفترة الدفع ===== */
+(function(){
+  const view=$('stcalView');if(!view)return;
+  const T=(en,ar)=>document.documentElement.lang==='ar'?ar:en;
+  const DAY=86400000;
+  const todayMs=()=>{const n=new Date();return Date.UTC(n.getFullYear(),n.getMonth(),n.getDate())};
+  const stu=()=>db.students.find(x=>String(x.id)===$('accStudent').value);
+  const norm=l=>(l||[]).map(x=>typeof x==='string'?{t:x,m:1,c:false}:x);
+  const safeColor=c=>/^#[0-9a-f]{3,8}$/i.test(c||'')?c:'#3b82f6';
+
+  /* الشريط */
+  const bar=document.createElement('div');
+  bar.id='stcalPrint';
+  bar.style.cssText='display:none;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:8px;margin:6px 0';
+  bar.innerHTML='<div id="spLabel" style="font-size:11px;font-weight:bold;color:#334155;margin-bottom:4px"></div>'
+    +'<select id="spPeriod" style="margin:0 0 6px"></select>'
+    +'<div style="display:flex;gap:5px">'
+    +'<button type="button" class="action-btn" id="spPdf" style="flex:1;margin:0;justify-content:center;background:#0f172a;color:#fff" onclick="__spRun(\'print\')"></button>'
+    +'<button type="button" class="action-btn" id="spImg" style="flex:1;margin:0;justify-content:center;background:#10b981;color:#fff" onclick="__spRun(\'image\')"></button>'
+    +'<button type="button" class="action-btn" id="spShare" style="flex:1;margin:0;justify-content:center;background:#0ea5e9;color:#fff" onclick="__spRun(\'share\')"></button></div>';
+  view.parentNode.insertBefore(bar,view);
+
+  let lastStudent=null;
+  function refresh(){
+    const s=stu(),show=s&&view.style.display==='block';
+    bar.style.display=show?'block':'none';
+    if(!show)return;
+    $('spLabel').textContent='🖨️ '+T('Print the calendar of a period','طباعة كالندر الفترة');
+    $('spPdf').textContent='🖨️ PDF';
+    $('spImg').textContent='📸 '+T('Image','صورة');
+    $('spShare').textContent='📤 '+T('Share','مشاركة');
+    const gs=getPeriods(s,true),sel=$('spPeriod'),prev=sel.value;
+    let def=0;const t=todayMs();
+    gs.forEach((g,i)=>{if(g.startMs<=t)def=i});
+    sel.innerHTML=gs.map((g,i)=>`<option value="${i}">${T('Period','الفترة')} ${g.number}: ${periodRange(g)}</option>`).join('');
+    sel.value=(lastStudent===s.id&&prev!==''&&gs[+prev])?prev:String(def);
+    lastStudent=s.id;
+  }
+  new MutationObserver(refresh).observe(view,{attributes:true,attributeFilter:['style']});
+  const _ra=window.runAccount;
+  window.runAccount=function(){_ra.apply(this,arguments);refresh()};
+  refresh();
+
+  /* بيانات الفترة */
+  function periodDays(s,g){
+    const canc=s.cancelledSessions||{},ms=s.mergedSessions||{},ex=s.extraSessions||{},mv=s.movedSessions||{},add=s.addedSessions||{},tdy=todayMs();
+    const by={};const push=(d,o)=>(by[d]=by[d]||[]).push(o);
+    g.sessions.forEach(se=>{
+      const k=sk(se.date,se.time),m=mv[k],eff=(m&&m.date!=null)?m.date:se.date,isC=!!canc[k];
+      const mergedN=isC?0:(ms[k]||[]).filter(x=>canc[x]).length,extraN=isC?0:(Number(ex[k])||0);
+      push(eff,{time:se.time,st:isC?'c':(eff>tdy?'u':'t'),mult:isC?0:1+mergedN+extraN});
+    });
+    Object.keys(add).forEach(k=>{
+      const d=+k;if(d<g.startMs||d>g.endMs)return;
+      norm(add[k]).forEach(a=>push(d,{time:a.t,st:a.c?'c':(d>tdy?'u':'t'),mult:a.c?0:a.m}));
+    });
+    return by;
+  }
+  function dayLook(l){
+    const live=l.filter(x=>x.st!=='c');
+    if(!live.length)return{bg:'#475569',bd:'#64748b',fg:'#cbd5e1',strike:true};
+    if(live.some(x=>x.mult>1))return{bg:'#f97316',bd:'#c2410c',fg:'#fff'};
+    if(live.some(x=>x.st==='t'))return{bg:'#16a34a',bd:'#15803d',fg:'#fff'};
+    return{bg:'transparent',bd:'#94a3b8',fg:'#e2e8f0',dash:true};
+  }
+
+  function cardHTML(s,idx){
+    const gs=getPeriods(s,true),g=gs[idx];if(!g)return'';
+    const ar=document.documentElement.lang==='ar',by=periodDays(s,g);
+    const evs=[].concat(...Object.values(by));
+    const taken=evs.filter(x=>x.st==='t').reduce((a,x)=>a+x.mult,0);
+    const cancelled=evs.filter(x=>x.st==='c').length;
+    const doubles=evs.filter(x=>x.st!=='c'&&x.mult>1).length;
+    const upcoming=evs.filter(x=>x.st==='u').length;
+    const days=Object.keys(by).map(Number);
+    const lo=Math.min(g.startMs,...days),hi=Math.max(g.endMs,...days);
+    const wd=ar?['السبت','الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة']:['Sat','Sun','Mon','Tue','Wed','Thu','Fri'];
+    const loc=ar?'ar-u-nu-latn':'en-GB';
+    const ph=db.teacherPhone?`<div style="font-size:11px;color:#94a3b8;font-weight:normal;margin-top:3px">📱 ${escHtml(db.teacherPhone)}</div>`:'';
+    const stat=(l,v,c)=>`<div style="flex:1;background:#1e293b;border:1px solid #475569;border-radius:8px;padding:7px 4px;text-align:center"><span style="font-size:10px;color:#94a3b8;display:block">${l}</span><strong style="font-size:15px;color:${c||'#fff'}">${v}</strong></div>`;
+
+    /* الشهور */
+    const a0=new Date(lo),months=[];
+    let y=a0.getUTCFullYear(),m=a0.getUTCMonth();
+    const end=new Date(hi);
+    while(y<end.getUTCFullYear()||(y===end.getUTCFullYear()&&m<=end.getUTCMonth())){months.push({y,m});m++;if(m>11){m=0;y++}}
+    const monthsHTML=months.map(({y,m})=>{
+      const first=Date.UTC(y,m,1),n=new Date(Date.UTC(y,m+1,0)).getUTCDate(),off=(new Date(first).getUTCDay()+1)%7;
+      let cells='';
+      for(let i=0;i<off;i++)cells+='<div></div>';
+      for(let d=1;d<=n;d++){
+        const ms=Date.UTC(y,m,d),l=by[ms]||[],inP=ms>=g.startMs&&ms<=g.endMs;
+        let st='border-radius:7px;min-height:40px;box-sizing:border-box;text-align:center;padding:3px 1px;font-size:12px;font-weight:bold;';
+        let extra='';
+        if(l.length){
+          const k=dayLook(l);
+          st+=`background:${k.bg};border:2px ${k.dash?'dashed':'solid'} ${k.bd};color:${k.fg};`;
+          if(k.strike)st+='text-decoration:line-through;';
+          const tot=l.filter(x=>x.st!=='c').reduce((a,x)=>a+x.mult,0);
+          extra=`<div style="font-size:8px;font-weight:normal;text-decoration:none;margin-top:1px">${l.map(x=>x.time.replace(/ (AM|PM)/,'')).slice(0,2).join(' · ')}</div>`+(tot>1?`<div style="font-size:9px;font-weight:900;color:#0f172a;background:#facc15;border-radius:6px;display:inline-block;padding:0 4px;margin-top:1px">×${tot}</div>`:'');
+        }else{
+          st+=`background:#1e293b;border:1px solid #334155;color:${inP?'#94a3b8':'#475569'};${inP?'':'opacity:.45;'}`;
+        }
+        cells+=`<div style="${st}">${d}${extra}</div>`;
+      }
+      const label=new Date(first).toLocaleDateString(loc,{month:'long',year:'numeric',timeZone:'UTC'});
+      return `<div style="flex:1 1 290px;min-width:0;margin-bottom:10px"><div style="text-align:center;color:#facc15;font-weight:bold;font-size:13px;margin-bottom:5px">${label}</div>
+<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:3px">${wd.map(w=>`<div style="text-align:center;font-size:9px;color:#94a3b8;font-weight:bold">${w}</div>`).join('')}${cells}</div></div>`;
+    }).join('');
+
+    const lg=(c,t,dash)=>`<span style="display:inline-flex;align-items:center;gap:4px;margin:0 6px"><i style="display:inline-block;width:11px;height:11px;border-radius:3px;background:${dash?'transparent':c};border:2px ${dash?'dashed':'solid'} ${dash?'#94a3b8':c}"></i>${t}</span>`;
+    return `<div style="max-width:640px;margin:0 auto;background:#0f172a;color:#fff;padding:18px;border-radius:14px;border:3px double #facc15;font-family:Arial,sans-serif;position:relative;overflow:hidden;box-sizing:border-box;${ar?'direction:rtl;':''}">${CORNERS}
+<div style="position:relative;display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #facc15;padding-bottom:9px;margin-bottom:10px">
+<div><h2 style="margin:0;font-size:20px">SMART <span style="color:#facc15">TUTOR</span></h2><p style="margin:2px 0 0;color:#94a3b8;font-size:11px">${T('Sessions Calendar','كالندر الحصص')}</p></div>
+<div style="background:#1e293b;padding:6px 12px;border-radius:6px;font-weight:bold;font-size:12px;border:1px solid #334155;line-height:1.3"><div>${escHtml(db.teacherName||T('Teacher','المعلم'))}</div>${ph}</div></div>
+<div style="position:relative;background:#1e293b;padding:9px 12px;border-radius:8px;margin-bottom:8px;border:1px solid #334155;border-${ar?'right':'left'}:4px solid ${safeColor(s.color)}"><h3 style="margin:0 0 3px;font-size:18px">🎓 ${escHtml(s.name)}</h3><p style="margin:0;font-size:12px;color:#facc15;font-weight:bold">${T('Period','الفترة')} ${g.number} · ${periodRange(g)}</p></div>
+<div style="position:relative;display:flex;gap:6px;margin-bottom:10px">${stat(T('Taken','أخذها'),taken,'#4ade80')}${stat(T('Cancelled','ملغاة'),cancelled,'#cbd5e1')}${stat(T('Double','مضاعفة'),doubles,'#fb923c')}${stat(T('Upcoming','قادمة'),upcoming,'#94a3b8')}</div>
+<div style="position:relative;display:flex;flex-wrap:wrap;gap:12px">${monthsHTML}</div>
+<div style="position:relative;text-align:center;font-size:10.5px;color:#cbd5e1;margin:2px 0 10px">${lg('#16a34a',T('Single','مفردة'))}${lg('#f97316',T('Double','مضاعفة'))}${lg('#475569',T('Cancelled','ملغاة'))}${lg('',T('Upcoming','قادمة'),true)}</div>
+<div style="position:relative;text-align:center;border-top:1px dashed #334155;padding-top:8px;color:#64748b;font-size:11px">${T('✦ Thank you for trusting us with your education ✦','✦ شكراً لثقتكم بنا في تعليمكم ✦')}</div></div>`;
+  }
+
+  window.__spRun=async function(action){
+    const s=stu();if(!s)return;
+    const idx=Number($('spPeriod').value),html=cardHTML(s,idx);
+    if(!html){alert(T('No payment period found. Add a billing period first.','لا توجد فترة دفع. أضف فترة فوترة أولاً.'));return}
+    if(action==='print'){printCard(html,'size:A4 portrait;margin:8mm');return}
+    if(typeof html2canvas==='undefined'){alert(T('The image library could not be loaded.','تعذّر تحميل مكتبة الصور.'));return}
+    showToast(T('Preparing image…','جارٍ تجهيز الصورة…'));
+    try{
+      const g=getPeriods(s,true)[idx];
+      await saveCanvas(await cardCanvas(html,640),`Calendar_P${g.number}_${cleanName(s.name)}.png`,action==='share',`${s.name} – ${T('Period','الفترة')} ${g.number}`);
+    }catch(e){alert(T('Could not create the image. Please try again.','تعذّر إنشاء الصورة. حاول مرة أخرى.'))}
+  };
+})();
+</script>
+<style>
+.stcal-day.stcal-red{background:#dc2626!important;border-color:#991b1b!important;color:#fff!important}
+.stcal-redtag{position:absolute;bottom:1px;left:0;right:0;font-size:8px;font-weight:bold;text-align:center}
+</style>
+<script>
+/* ===== 🔴 آخر حصة في الشهر: لون أحمر + الطباعة تبدأ بعدها ===== */
+(function(){
+  const view=$('stcalView');if(!view)return;
+  const T=(en,ar)=>document.documentElement.lang==='ar'?ar:en;
+  const DAY=86400000;
+  const stu=id=>db.students.find(x=>x.id===id);
+
+  /* تلوين الأيام الحمراء في الكالندر */
+  const obs=new MutationObserver(paint);
+  const watch=()=>obs.observe(view,{childList:true,subtree:true});
+  function paint(){
+    const s=stu(+$('accStudent').value);
+    if(!s||!view.querySelector('.stcal-grid'))return;
+    const me=s.monthEnds||{};
+    obs.disconnect();
+    view.querySelectorAll('.stcal-day').forEach(el=>{
+      const m=/__stCalSel\((\d+)\)/.exec(el.getAttribute('onclick')||'');
+      if(!m||!me[+m[1]]||el.querySelector('.stcal-redtag'))return;
+      el.classList.add('stcal-red');
+      el.insertAdjacentHTML('beforeend','<span class="stcal-redtag">🔴 '+T('Last','آخر حصة')+'</span>');
+    });
+    watch();
+  }
+  watch();paint();
+
+  /* زرار أحمر في قايمة الضغط المطوّل */
+  new MutationObserver(()=>{
+    const menu=$('dayMenu');
+    if(!menu||menu.querySelector('.redBtn'))return;
+    const s=stu(+$('accStudent').value);if(!s)return;
+    const mm=/__dayMenu\(\d+,(\d+),/.exec(menu.innerHTML);if(!mm)return;
+    const ms=+mm[1],on=!!(s.monthEnds||{})[ms];
+    const b=document.createElement('button');
+    b.type='button';b.className='action-btn redBtn';
+    b.style.background='#dc2626';
+    b.textContent=on?'↩ '+T('Remove last-of-month mark','إلغاء علامة آخر حصة'):'🔴 '+T('Last session of month','آخر حصة بالشهر');
+    b.onclick=()=>{
+      commitChange();
+      s.monthEnds=s.monthEnds||{};
+      on?delete s.monthEnds[ms]:s.monthEnds[ms]=true;
+      save();menu.remove();runAccount();
+      showToast(T('Done ✅','تم ✅'));
+    };
+    menu.insertBefore(b,menu.lastElementChild);
+  }).observe(document.body,{childList:true});
+
+  /* الطباعة: تبدأ بعد آخر يوم أحمر داخل الفترة */
+  const _run=window.__spRun;
+  window.__spRun=async function(action){
+    const s=db.students.find(x=>String(x.id)===$('accStudent').value);
+    if(!s)return _run.apply(this,arguments);
+    const idx=Number($('spPeriod').value),g0=getPeriods(s,true)[idx];
+    if(!g0)return _run.apply(this,arguments);
+    const reds=Object.keys(s.monthEnds||{}).map(Number).filter(d=>d>=g0.startMs&&d<=g0.endMs);
+    if(!reds.length)return _run.apply(this,arguments);
+    const cut=Math.max(...reds),gp=window.getPeriods;
+    window.getPeriods=function(){
+      return gp.apply(this,arguments).map(g=>g.number!==g0.number?g:
+        Object.assign({},g,{startMs:cut+DAY,sessions:g.sessions.filter(se=>se.date>cut)}));
+    };
+    try{return await _run.apply(this,arguments)}
+    finally{window.getPeriods=gp}
+  };
+})();
+</script>
 </body>
 </html>
