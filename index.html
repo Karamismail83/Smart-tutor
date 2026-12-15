@@ -1937,5 +1937,90 @@ ${x.status==='cancelled'?'':`<button type="button" class="action-btn" style="bac
   applyMode();
 })();
 </script>
+<script>
+/* ===== تحكم كامل في أيام الكالندر: إضافة (مفردة/مضاعفة) + إلغاء/استعادة + حذف ===== */
+(function(){
+  const view=$('stcalView');if(!view)return;
+  const T=(en,ar)=>document.documentElement.lang==='ar'?ar:en;
+  const DN=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  const todayMs=()=>{const n=new Date();return Date.UTC(n.getFullYear(),n.getMonth(),n.getDate())};
+  const stu=id=>db.students.find(x=>x.id===id);
+  const norm=l=>(l||[]).map(x=>typeof x==='string'?{t:x,m:1,c:false}:x);
+
+  /* الحصص المضافة تدخل في الحساب */
+  const _cs=window.computeStatement;
+  window.computeStatement=function(s,cut){
+    const r=_cs.apply(this,arguments),add=s.addedSessions||{},keys=Object.keys(add);
+    if(!keys.length)return r;
+    const gs=getPeriods(s,true),perWeek=(s.schedules||[]).filter(sc=>JS_DAY[sc.day]!=null).length;
+    keys.forEach(k=>{
+      const date=+k;if(date>cut)return;
+      norm(add[k]).forEach(a=>{
+        const g=gs.find(g=>date>=g.startMs&&date<=g.endMs)||[...gs].reverse().find(g=>g.startMs<=date);
+        if(!g)return;
+        const c=r.courses.find(c=>c.number===g.number);if(!c)return;
+        const total=g.isPartial?perWeek*g.cycle:g.sessions.length,rate=total?g.price/total:0;
+        if(!a.c){c.earned=round2(c.earned+rate*a.m);c.done+=a.m}
+        r.days.push({date,day:DN[new Date(date).getUTCDay()],time:a.t,min:timeToMinutes(a.t),course:g.number,rate,cancelled:!!a.c,mult:a.c?0:a.m,to:null,added:true});
+      });
+    });
+    r.days.sort((a,b)=>a.date-b.date||a.min-b.min);
+    let run=0;r.days.forEach(d=>{if(!d.cancelled)run+=d.rate*d.mult;d.running=round2(run)});
+    r.earned=round2(r.courses.reduce((a,c)=>a+c.earned,0));
+    r.done=r.courses.reduce((a,c)=>a+c.done,0);
+    return r;
+  };
+
+  const obs=new MutationObserver(enhance);
+  const watch=()=>obs.observe(view,{childList:true,subtree:true});
+
+  function enhance(){
+    const s=stu(+$('accStudent').value);if(!s||!view.querySelector('.stcal-grid'))return;
+    const add=s.addedSessions||{},tdy=todayMs();
+    obs.disconnect();
+    view.querySelectorAll('.stcal-day').forEach(el=>{
+      const m=/__stCalSel\((\d+)\)/.exec(el.getAttribute('onclick')||'');if(!m)return;
+      const l=norm(add[+m[1]]);if(!l.length)return;
+      const live=l.filter(a=>!a.c),has=/stcal-(session|double|upcoming)/.test(el.className);
+      if(live.length){
+        if(!has){el.classList.remove('stcal-off','stcal-cancelled');el.classList.add(+m[1]>tdy?'stcal-upcoming':'stcal-session')}
+        if(live.some(a=>a.m>1)){el.classList.remove('stcal-session','stcal-upcoming','stcal-cancelled');el.classList.add('stcal-double')}
+      }else if(!has){el.classList.remove('stcal-off');el.classList.add('stcal-cancelled')}
+      el.insertAdjacentHTML('beforeend',`<span class="stcal-badge" style="inset-inline-end:auto;inset-inline-start:3px;background:#0ea5e9;color:#fff">+${l.length}</span><span class="stcal-time">${l.map(a=>a.t.replace(/ (AM|PM)/,'')).join(' · ')}</span>`);
+    });
+    const sel=view.querySelector('.stcal-day.stcal-sel');
+    let det=view.querySelector('.stcal-details');
+    const m=sel&&/__stCalSel\((\d+)\)/.exec(sel.getAttribute('onclick')||'');
+    if(m){
+      const ms=+m[1],l=norm(add[ms]);
+      if(!det){
+        det=document.createElement('div');det.className='stcal-details';
+        det.style.borderInlineStart='4px solid '+(s.color||'#3b82f6');
+        det.innerHTML='<h4>'+fmtUTC(ms,{weekday:'long',day:'numeric',month:'short',year:'numeric'})+'</h4>';
+        view.appendChild(det);
+      }
+      const rows=l.map((a,i)=>`<div class="stcal-row"><span class="stcal-chip" style="background:${a.c?'#94a3b8':a.m>1?'#f97316':'#0ea5e9'}">${a.c?T('Cancelled','ملغاة'):T('Added','مضافة')}</span><b>${a.t}</b>${a.m>1&&!a.c?`<span class="stcal-badge" style="position:static">×${a.m}</span>`:''}<span style="flex:1"></span>
+<button type="button" class="action-btn" style="background:${a.c?'#16a34a':'#ef4444'}" onclick="__stAddOp(${s.id},${ms},${i},'c')">${a.c?T('Restore','استعادة'):T('Cancel','إلغاء')}</button>
+${a.c?'':`<button type="button" class="action-btn" style="background:#f97316" onclick="__stAddOp(${s.id},${ms},${i},'m')">${a.m>1?'×1':'×2'}</button>`}
+<button type="button" class="action-btn" style="background:#475569" onclick="__stAddOp(${s.id},${ms},${i},'d')">🗑️</button></div>`).join('');
+      det.insertAdjacentHTML('beforeend',rows+`<div class="stcal-row" style="background:#ecfeff;border-color:#06b6d4"><select id="addSessTime" style="width:auto;margin:0;padding:5px">${timeOptions()}</select><button type="button" class="action-btn" style="background:#16a34a" onclick="__stAdd(${s.id},${ms},1)">➕ ${T('Single','مفردة')}</button><button type="button" class="action-btn" style="background:#f97316" onclick="__stAdd(${s.id},${ms},2)">➕ ${T('Double','مضاعفة')}</button></div>`);
+    }
+    watch();
+  }
+  window.__stAdd=(id,ms,m)=>{
+    const s=stu(id);if(!s)return;const t=$('addSessTime').value;
+    commitChange();s.addedSessions=s.addedSessions||{};
+    s.addedSessions[ms]=norm(s.addedSessions[ms]);s.addedSessions[ms].push({t,m,c:false});
+    save();runAccount();showToast(T('Session added ✅','تمت إضافة الحصة ✅'));
+  };
+  window.__stAddOp=(id,ms,i,op)=>{
+    const s=stu(id);if(!s||!s.addedSessions||!s.addedSessions[ms])return;
+    commitChange();const l=s.addedSessions[ms]=norm(s.addedSessions[ms]),a=l[i];if(!a)return;
+    if(op==='c')a.c=!a.c;else if(op==='m')a.m=a.m>1?1:2;else{l.splice(i,1);if(!l.length)delete s.addedSessions[ms]}
+    save();runAccount();
+  };
+  watch();enhance();
+})();
+</script>
 </body>
 </html>
