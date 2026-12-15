@@ -2351,5 +2351,55 @@ ${has?`<button type="button" class="action-btn" style="background:#ef4444" oncli
   };
 })();
 </script>
+<script>
+/* ===== مرونة تحديد بداية الطباعة (تقبل تاريخ قبل بداية الفترة) ===== */
+(function(){
+  const bar=$('stcalPrint');if(!bar)return;
+  const T=(en,ar)=>document.documentElement.lang==='ar'?ar:en;
+
+  const box=document.createElement('div');
+  box.style.cssText='display:flex;gap:5px;align-items:center;margin:0 0 6px;flex-wrap:wrap';
+  box.innerHTML='<span id="spFromLbl" style="font-size:11px;font-weight:bold;color:#334155;flex:1 1 100%"></span>'
+    +'<input type="date" id="spFrom" style="flex:1;margin:0;padding:6px">'
+    +'<button type="button" class="action-btn" id="spFromClr" style="margin:0;padding:7px 10px;background:#e2e8f0;color:#000"></button>';
+  bar.insertBefore(box,$('spPeriod').nextSibling);
+
+  function labels(){
+    $('spFromLbl').textContent='📅 '+T('Print from date (optional, can be before the period)','بداية الطباعة من (اختياري، ممكن قبل بداية الفترة)');
+    $('spFromClr').textContent=T('Reset','مسح');
+  }
+  labels();
+  $('spFromClr').onclick=()=>{$('spFrom').value=''};
+  new MutationObserver(labels).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
+  $('spPeriod').addEventListener('change',()=>{$('spFrom').value=''});
+  $('accStudent').addEventListener('change',()=>{$('spFrom').value=''});
+
+  const _run=window.__spRun;
+  window.__spRun=async function(action){
+    const v=$('spFrom').value;
+    if(!v)return _run.apply(this,arguments);
+    const s=db.students.find(x=>String(x.id)===$('accStudent').value);
+    if(!s)return _run.apply(this,arguments);
+    const idx=Number($('spPeriod').value),g0=getPeriods(s,true)[idx];
+    if(!g0)return _run.apply(this,arguments);
+    const from=ymdToUTC(v);
+    if(from==null)return _run.apply(this,arguments);
+    if(from>g0.endMs){alert(T('The date is after the end of this period.','التاريخ بعد نهاية هذه الفترة.'));return}
+
+    const me=s.monthEnds,gp=window.getPeriods;
+    s.monthEnds={};
+    window.getPeriods=function(){
+      const all=gp.apply(this,arguments);
+      /* حصص كل الفترات من التاريخ المحدد لحد نهاية الفترة المختارة */
+      const ss=[].concat(...all.filter(x=>x.number<=g0.number).map(x=>x.sessions))
+        .filter(se=>se.date>=from&&se.date<=g0.endMs)
+        .sort((a,b)=>a.date-b.date||a.min-b.min);
+      return all.map(g=>g.number!==g0.number?g:Object.assign({},g,{startMs:from,sessions:ss}));
+    };
+    try{return await _run.apply(this,arguments)}
+    finally{window.getPeriods=gp;if(me)s.monthEnds=me;else delete s.monthEnds}
+  };
+})();
+</script>
 </body>
 </html>
