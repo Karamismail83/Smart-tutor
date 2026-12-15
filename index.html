@@ -1548,5 +1548,120 @@ html body header button[onclick^="toggleSidebar"]::before{content:"➕"}
 html body header #langBtn{font-size:8px!important;font-weight:bold;flex-direction:column!important;white-space:normal!important;text-align:center}
 html body header .acc-icon-btn{font-size:16px!important}
 </style>
+<script>
+/* ===== Move a session to another date (account statement) ===== */
+(function(){
+  const ymd=ms=>new Date(ms).toISOString().slice(0,10);
+  const mvOf=(s,k)=>(s.movedSessions||{})[k];
+  const dayKey=ms=>DAYS.find(k=>JS_DAY[k]===new Date(ms).getUTCDay());
+
+  window.computeStatement=function(s,cutoff){
+    const groups=getPeriods(s,true),canc=s.cancelledSessions||{},ms=s.mergedSessions||{},ex=s.extraSessions||{},mv=s.movedSessions||{},src2t={};
+    Object.keys(ms).forEach(t=>(ms[t]||[]).forEach(x=>{if(canc[x])src2t[x]=t}));
+    const eff=se=>{const m=mv[sk(se.date,se.time)];return m&&m.date!=null?m.date:se.date};
+    const isCanc=se=>!!canc[sk(se.date,se.time)];
+    const extra=se=>{const k=sk(se.date,se.time);return canc[k]?0:(Number(ex[k])||0)};
+    const mult=se=>{const k=sk(se.date,se.time);return canc[k]?0:1+(ms[k]||[]).filter(x=>canc[x]).length+(Number(ex[k])||0)};
+    const perWeek=(s.schedules||[]).filter(sc=>JS_DAY[sc.day]!=null).length;
+    const res={student:s,courses:[],days:[],earned:0,done:0,total:0,cancelled:0,lastPaid:null},all=[];
+    groups.forEach(g=>{
+      const total=g.isPartial?perWeek*g.cycle:g.sessions.length,rate=total?g.price/total:0;
+      const upTo=g.sessions.filter(se=>eff(se)<=cutoff);
+      if(!upTo.length&&g.startMs>cutoff)return;
+      const done=upTo.filter(se=>!isCanc(se)),w=done.reduce((a,se)=>a+mult(se),0),canN=upTo.length-done.length;
+      const extraN=done.reduce((a,se)=>a+extra(se),0),base=w-extraN;
+      const earned=((total&&base>=total)?g.price:round2(base*rate))+round2(extraN*rate);
+      res.courses.push({number:g.number,range:periodRange(g),total,done:w,cancelled:canN,earned:round2(earned),payState:g.payState});
+      upTo.forEach(se=>all.push({date:se.date,eff:eff(se),day:se.day,time:se.time,min:se.min,course:g.number,rate,cancelled:isCanc(se),mult:mult(se),to:src2t[sk(se.date,se.time)]||null}));
+    });
+    const lp=res.courses.reduce((m,c,i)=>c.payState===1?i:m,-1);
+    res.courses.forEach((c,i)=>c.counted=c.payState===2||i>lp);
+    res.lastPaid=lp>=0?res.courses[lp]:null;
+    res.courses=res.courses.filter(c=>c.counted);
+    const nums=new Set(res.courses.map(c=>c.number));
+    all.filter(d=>nums.has(d.course)).sort((a,b)=>a.eff-b.eff||a.min-b.min).forEach(d=>res.days.push(d));
+    let run=0;res.days.forEach(d=>{if(!d.cancelled)run+=d.rate*d.mult;d.running=round2(run)});
+    res.courses.forEach(c=>{res.earned+=c.earned;res.done+=c.done;res.total+=c.total;res.cancelled+=c.cancelled});
+    res.earned=round2(res.earned);return res;
+  };
+
+  /* PDF / image: show the new date */
+  const _al=window.accLandHTML;
+  window.accLandHTML=function(r,cutoff){
+    const mv=r.student.movedSessions||{};
+    const r2=Object.assign({},r,{days:r.days.map(d=>{
+      const m=mv[sk(d.date,d.time)];
+      return m?Object.assign({},d,{date:m.date,day:dayKey(m.date)||d.day}):d;
+    })});
+    return _al.call(this,r2,cutoff);
+  };
+
+  /* picker modal */
+  const modal=document.createElement('div');
+  modal.className='modal';modal.id='moveModal';modal.style.width='min(100%,320px)';
+  document.body.appendChild(modal);
+  let back={};
+  function backToAccount(){
+    openModal('accountModal');
+    if(back.st!=null)$('accStudent').value=back.st;
+    if(back.dt)$('accDate').value=back.dt;
+    runAccount();
+  }
+  window.__mvBack=backToAccount;
+  window.openMoveSession=function(id,d,t){
+    const s=db.students.find(x=>x.id===id);if(!s)return;
+    back={st:$('accStudent').value,dt:$('accDate').value};
+    const cur=mvOf(s,sk(d,t));
+    modal.innerHTML=`<h3 style="margin-top:0">📅 تغيير تاريخ الحصة</h3>
+<div style="font-weight:900;margin-bottom:4px">🎓 ${escHtml(s.name)}</div>
+<div style="font-size:11px;color:#64748b;margin-bottom:8px">التاريخ الأصلي: ${fmtLong(d)} · ${t}</div>
+<label>التاريخ الجديد</label>
+<input id="mvDate" type="date" value="${ymd(cur&&cur.date!=null?cur.date:d)}">
+<button class="action-btn" style="width:100%;margin:4px 0 8px;padding:12px;justify-content:center;background:#16a34a;color:#fff" onclick="__mvSave(${id},${d},'${t}')">حفظ ✅</button>
+${cur?`<button class="action-btn" style="width:100%;margin:0 0 8px;padding:12px;justify-content:center;background:#f59e0b;color:#000" onclick="__mvReset(${id},${d},'${t}')">↩ إرجاع للتاريخ الأصلي</button>`:''}
+<button class="action-btn" style="width:100%;margin:0;padding:12px;justify-content:center;background:#e2e8f0;color:#000" onclick="__mvBack()">رجوع</button>`;
+    openModal('moveModal');
+  };
+  window.__mvSave=function(id,d,t){
+    const s=db.students.find(x=>x.id===id),v=ymdToUTC($('mvDate').value);
+    if(!s)return;
+    if(v==null){alert('الرجاء اختيار تاريخ.');return}
+    commitChange();
+    s.movedSessions=s.movedSessions||{};
+    const k=sk(d,t);
+    if(v===d)delete s.movedSessions[k];else s.movedSessions[k]={date:v};
+    save();backToAccount();showToast('تم تغيير التاريخ ✅');
+  };
+  window.__mvReset=function(id,d,t){
+    const s=db.students.find(x=>x.id===id);if(!s)return;
+    commitChange();
+    if(s.movedSessions)delete s.movedSessions[sk(d,t)];
+    save();backToAccount();
+  };
+
+  /* statement rows: show new date + 📅 button */
+  const _ra=window.runAccount;
+  window.runAccount=function(){
+    _ra.apply(this,arguments);
+    document.querySelectorAll('#accountResult tr[data-sid]').forEach(tr=>{
+      const s=db.students.find(x=>x.id===+tr.dataset.sid);if(!s)return;
+      const d=+tr.dataset.date,t=tr.dataset.time,m=mvOf(s,sk(d,t));
+      const cancelled=(tr.getAttribute('style')||'').indexOf('fee2e2')>-1;
+      if(m&&m.date!=null&&!cancelled){
+        const dc=tr.children[1],dy=tr.children[2];
+        if(dc)dc.textContent=fmtLong(m.date)+' 📅';
+        if(dy)dy.textContent=FULL[dayKey(m.date)]||fmtUTC(m.date,{weekday:'long'});
+      }
+      if(cancelled)return;
+      const cell=tr.children[4];if(!cell||cell.querySelector('.acc-mv'))return;
+      const b=document.createElement('span');
+      b.className='acc-badge acc-mv';b.style.background=m?'#f59e0b':'#6366f1';b.textContent='📅';
+      b.title='تغيير تاريخ الحصة';
+      b.onclick=e=>{e.stopPropagation();openMoveSession(s.id,d,t)};
+      cell.appendChild(b);
+    });
+  };
+})();
+</script>
 </body>
 </html>
