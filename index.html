@@ -1989,5 +1989,116 @@ ${has?`<button type="button" class="action-btn" style="background:#ef4444" oncli
   };
 })();
 </script>
+<script>
+/* ===== إعادة بناء طباعة كالندر الطالب: الأيام المضافة + جدول جنب الكالندر ===== */
+(function(){
+  const T=(en,ar)=>document.documentElement.lang==='ar'?ar:en;
+  const DAY=86400000;
+  const todayMs=()=>{const n=new Date();return Date.UTC(n.getFullYear(),n.getMonth(),n.getDate())};
+  const safeColor=c=>/^#[0-9a-f]{3,8}$/i.test(c||'')?c:'#3b82f6';
+  const norm=l=>(l||[]).map(x=>typeof x==='string'?{t:x,m:1,c:false}:x);
+
+  function collect(s,g,from){
+    const canc=s.cancelledSessions||{},ms=s.mergedSessions||{},ex=s.extraSessions||{},mv=s.movedSessions||{},add=s.addedSessions||{},tdy=todayMs();
+    const all=getPeriods(s,true).filter(x=>x.number<=g.number);
+    const out=[];
+    all.forEach(p=>p.sessions.forEach(se=>{
+      const k=sk(se.date,se.time),m=mv[k],eff=(m&&m.date!=null)?m.date:se.date;
+      if(eff<from||eff>g.endMs)return;
+      const isC=!!canc[k],mergedN=isC?0:(ms[k]||[]).filter(x=>canc[x]).length,extraN=isC?0:(Number(ex[k])||0);
+      const mult=isC?0:1+mergedN+extraN;
+      out.push({date:eff,time:se.time,min:timeToMinutes(se.time),mult,st:isC?'c':(eff>tdy?'u':'t'),added:false});
+    }));
+    Object.keys(add).forEach(k=>{
+      const d=+k;if(d<from||d>g.endMs)return;
+      norm(add[k]).forEach(a=>out.push({date:d,time:a.t,min:timeToMinutes(a.t),mult:a.c?0:a.m,st:a.c?'c':(d>tdy?'u':'t'),added:true}));
+    });
+    return out.sort((a,b)=>a.date-b.date||a.min-b.min);
+  }
+  const look=l=>{
+    const live=l.filter(x=>x.st!=='c');
+    if(!live.length)return{bg:'#475569',bd:'#64748b',fg:'#cbd5e1',strike:true};
+    if(live.some(x=>x.mult>1))return{bg:'#f97316',bd:'#c2410c',fg:'#fff'};
+    if(live.some(x=>x.st==='t'))return{bg:'#16a34a',bd:'#15803d',fg:'#fff'};
+    return{bg:'transparent',bd:'#94a3b8',fg:'#e2e8f0',dash:true};
+  };
+
+  function cardHTML(s,g,from,list){
+    const ar=document.documentElement.lang==='ar',loc=ar?'ar-u-nu-latn':'en-GB';
+    const by={};list.forEach(x=>(by[x.date]=by[x.date]||[]).push(x));
+    const taken=list.filter(x=>x.st==='t').reduce((a,x)=>a+x.mult,0);
+    const cancelled=list.filter(x=>x.st==='c').length;
+    const doubles=list.filter(x=>x.st!=='c'&&x.mult>1).length;
+    const upcoming=list.filter(x=>x.st==='u').length;
+    const lo=from,hi=Math.max(g.endMs,...list.map(x=>x.date));
+    const wd=ar?['السبت','الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة']:['Sat','Sun','Mon','Tue','Wed','Thu','Fri'];
+    const ph=db.teacherPhone?`<div style="font-size:11px;color:#94a3b8;font-weight:normal;margin-top:3px">📱 ${escHtml(db.teacherPhone)}</div>`:'';
+    const stat=(l,v,c)=>`<div style="flex:1;background:#1e293b;border:1px solid #475569;border-radius:8px;padding:7px 4px;text-align:center"><span style="font-size:10px;color:#94a3b8;display:block">${l}</span><strong style="font-size:15px;color:${c||'#fff'}">${v}</strong></div>`;
+
+    const a0=new Date(lo),e0=new Date(hi),months=[];
+    let y=a0.getUTCFullYear(),m=a0.getUTCMonth();
+    while(y<e0.getUTCFullYear()||(y===e0.getUTCFullYear()&&m<=e0.getUTCMonth())){months.push({y,m});m++;if(m>11){m=0;y++}}
+    const monthsHTML=months.map(({y,m})=>{
+      const first=Date.UTC(y,m,1),n=new Date(Date.UTC(y,m+1,0)).getUTCDate(),off=(new Date(first).getUTCDay()+1)%7;
+      let cells='';for(let i=0;i<off;i++)cells+='<div></div>';
+      for(let d=1;d<=n;d++){
+        const ms=Date.UTC(y,m,d),l=by[ms]||[];
+        let st='border-radius:6px;min-height:36px;box-sizing:border-box;text-align:center;padding:2px 1px;font-size:11px;font-weight:bold;',extra='';
+        if(l.length){
+          const k=look(l);
+          st+=`background:${k.bg};border:2px ${k.dash?'dashed':'solid'} ${k.bd};color:${k.fg};`+(k.strike?'text-decoration:line-through;':'');
+          const tot=l.filter(x=>x.st!=='c').reduce((a,x)=>a+x.mult,0);
+          extra=`<div style="font-size:7.5px;font-weight:normal;text-decoration:none">${l.map(x=>x.time.replace(/ (AM|PM)/,'')).slice(0,2).join(' · ')}</div>`+(tot>1?`<div style="font-size:8px;font-weight:900;color:#0f172a;background:#facc15;border-radius:6px;display:inline-block;padding:0 4px">×${tot}</div>`:'');
+        }else st+=`background:#1e293b;border:1px solid #334155;color:${ms>=lo&&ms<=g.endMs?'#94a3b8':'#475569'};${ms>=lo&&ms<=g.endMs?'':'opacity:.45;'}`;
+        cells+=`<div style="${st}">${d}${extra}</div>`;
+      }
+      const label=new Date(first).toLocaleDateString(loc,{month:'long',year:'numeric',timeZone:'UTC'});
+      return `<div style="margin-bottom:10px"><div style="text-align:center;color:#facc15;font-weight:bold;font-size:13px;margin-bottom:4px">${label}</div><div style="display:grid;grid-template-columns:repeat(7,1fr);gap:3px">${wd.map(w=>`<div style="text-align:center;font-size:9px;color:#94a3b8;font-weight:bold">${w}</div>`).join('')}${cells}</div></div>`;
+    }).join('');
+
+    const td='padding:4px 6px;border-bottom:1px solid #334155;font-size:10.5px;';
+    const rows=list.map(x=>{
+      const c=x.st==='c'?['#94a3b8',T('Cancelled','ملغاة')]:x.mult>1?['#f97316',T('Double','مضاعفة')+' ×'+x.mult]:x.st==='u'?['#64748b',T('Upcoming','قادمة')]:['#16a34a',T('Taken','أخذها')];
+      const cx=x.st==='c'?'text-decoration:line-through;color:#94a3b8;':'';
+      return `<tr><td style="${td}${cx}">${fmtUTC(x.date,{day:'numeric',month:'short'})}</td><td style="${td}${cx}">${fmtUTC(x.date,{weekday:'short'})}</td><td style="${td}${cx}">${x.time.replace(/ (AM|PM)/,'')}</td><td style="${td}color:${c[0]};font-weight:bold">${c[1]}${x.added?' ➕':''}</td></tr>`;
+    }).join('')||`<tr><td colspan="4" style="${td}text-align:center;color:#94a3b8">-</td></tr>`;
+    const th='padding:5px 6px;font-size:10px;color:#facc15;text-align:start';
+    const table=`<table style="width:100%;border-collapse:collapse;background:#1e293b;border:1px solid #334155"><thead><tr style="background:#0f172a;border-bottom:2px solid #facc15"><th style="${th}">${T('Date','التاريخ')}</th><th style="${th}">${T('Day','اليوم')}</th><th style="${th}">${T('Time','الوقت')}</th><th style="${th}">${T('Status','الحالة')}</th></tr></thead><tbody>${rows}</tbody></table>`;
+
+    const lg=(c,t,dash)=>`<span style="display:inline-flex;align-items:center;gap:4px;margin:0 6px"><i style="display:inline-block;width:11px;height:11px;border-radius:3px;background:${dash?'transparent':c};border:2px ${dash?'dashed':'solid'} ${dash?'#94a3b8':c}"></i>${t}</span>`;
+    return `<div style="max-width:820px;margin:0 auto;background:#0f172a;color:#fff;padding:18px;border-radius:14px;border:3px double #facc15;font-family:Arial,sans-serif;position:relative;overflow:hidden;box-sizing:border-box;${ar?'direction:rtl;':''}">${CORNERS}
+<div style="position:relative;display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #facc15;padding-bottom:9px;margin-bottom:10px">
+<div><h2 style="margin:0;font-size:20px">SMART <span style="color:#facc15">TUTOR</span></h2><p style="margin:2px 0 0;color:#94a3b8;font-size:11px">${T('Sessions Calendar','كالندر الحصص')}</p></div>
+<div style="background:#1e293b;padding:6px 12px;border-radius:6px;font-weight:bold;font-size:12px;border:1px solid #334155;line-height:1.3"><div>${escHtml(db.teacherName||T('Teacher','المعلم'))}</div>${ph}</div></div>
+<div style="position:relative;background:#1e293b;padding:9px 12px;border-radius:8px;margin-bottom:8px;border:1px solid #334155;border-${ar?'right':'left'}:4px solid ${safeColor(s.color)}"><h3 style="margin:0 0 3px;font-size:18px">🎓 ${escHtml(s.name)}</h3><p style="margin:0;font-size:12px;color:#facc15;font-weight:bold">${T('Period','الفترة')} ${g.number} · ${fmtLong(from)} – ${fmtLong(g.endMs)}</p></div>
+<div style="position:relative;display:flex;gap:6px;margin-bottom:10px">${stat(T('Taken','أخذها'),taken,'#4ade80')}${stat(T('Cancelled','ملغاة'),cancelled,'#cbd5e1')}${stat(T('Double','مضاعفة'),doubles,'#fb923c')}${stat(T('Upcoming','قادمة'),upcoming,'#94a3b8')}</div>
+<div style="position:relative;display:flex;gap:12px;align-items:flex-start"><div style="flex:1.2;min-width:0">${monthsHTML}</div><div style="flex:1;min-width:0">${table}</div></div>
+<div style="position:relative;text-align:center;font-size:10.5px;color:#cbd5e1;margin:6px 0 10px">${lg('#16a34a',T('Single','مفردة'))}${lg('#f97316',T('Double','مضاعفة'))}${lg('#475569',T('Cancelled','ملغاة'))}${lg('',T('Upcoming','قادمة'),true)}</div>
+<div style="position:relative;text-align:center;border-top:1px dashed #334155;padding-top:8px;color:#64748b;font-size:11px">${T('✦ Thank you for trusting us with your education ✦','✦ شكراً لثقتكم بنا في تعليمكم ✦')}</div></div>`;
+  }
+
+  window.__spRun=async function(action){
+    const s=db.students.find(x=>String(x.id)===$('accStudent').value);if(!s)return;
+    const idx=Number($('spPeriod').value),g=getPeriods(s,true)[idx];
+    if(!g){alert(T('No payment period found. Add a billing period first.','لا توجد فترة دفع. أضف فترة فوترة أولاً.'));return}
+    let from=g.startMs;
+    const v=$('spFrom')&&$('spFrom').value;
+    if(v){
+      from=ymdToUTC(v);
+      if(from==null)from=g.startMs;
+      if(from>g.endMs){alert(T('The date is after the end of this period.','التاريخ بعد نهاية هذه الفترة.'));return}
+    }else{
+      const reds=Object.keys(s.monthEnds||{}).map(Number).filter(d=>d>=g.startMs&&d<=g.endMs);
+      if(reds.length)from=Math.max(...reds)+DAY;
+    }
+    const list=collect(s,g,from),html=cardHTML(s,g,from,list);
+    if(action==='print'){printCard(html,'size:A4 landscape;margin:8mm');return}
+    if(typeof html2canvas==='undefined'){alert(T('The image library could not be loaded.','تعذّر تحميل مكتبة الصور.'));return}
+    showToast(T('Preparing image…','جارٍ تجهيز الصورة…'));
+    try{await saveCanvas(await cardCanvas(html,820),`Calendar_P${g.number}_${cleanName(s.name)}.png`,action==='share',`${s.name} – ${T('Period','الفترة')} ${g.number}`)}
+    catch(e){alert(T('Could not create the image. Please try again.','تعذّر إنشاء الصورة. حاول مرة أخرى.'))}
+  };
+})();
+</script>
 </body>
 </html>
