@@ -131,11 +131,6 @@ body.print-single #studentPrintContainer{display:block!important}
 <select id="accStudent" onchange="runAccount()"></select>
 <label style="font-size:11px;color:#64748b">Account up to this date (that day is included)</label>
 <input id="accDate" type="date" onchange="runAccount()" oninput="runAccount()">
-<div style="display:flex;gap:6px">
-<button class="action-btn" style="flex:1;margin:0;justify-content:center;padding:10px;background:#0f172a;color:#fff" onclick="printAccountReport()">🖨️ PDF</button>
-<button class="action-btn" style="flex:1;margin:0;justify-content:center;padding:10px;background:#10b981;color:#fff" onclick="accountImages(false)">📸 Image</button>
-<button class="action-btn" style="flex:1;margin:0;justify-content:center;padding:10px;background:#0ea5e9;color:#fff" onclick="accountImages(true)">📤 Share</button>
-</div>
 <div id="accountResult"></div>
 </div>
 
@@ -621,66 +616,6 @@ function runAccount(){
   box.addEventListener('pointerup',()=>end(true));box.addEventListener('pointercancel',()=>end(false));
 })();
 
-/* statement export: framed landscape page */
-function accLandHTML(r,cutoff){
-  const s=r.student,td='padding:4px 8px;border-bottom:1px solid #334155;font-size:11.5px;',th='padding:5px 8px;font-size:11px;color:#facc15;text-align:left;';
-  const ph=db.teacherPhone?`<div style="font-size:11px;color:#94a3b8;font-weight:normal;margin-top:3px">📱 ${escHtml(db.teacherPhone)}</div>`:'';
-  const last=r.lastPaid?`Counted after last payment: Course ${r.lastPaid.number} (${r.lastPaid.range})`:'No payment recorded yet';
-  const corner=(p,b)=>`<div style="position:absolute;${p}width:14px;height:14px;border:3px solid #facc15;${b}"></div>`;
-  const mark=p=>`<div style="position:absolute;${p}left:50%;transform:translateX(-50%);background:#0f172a;color:#facc15;padding:0 8px;font-size:12px;line-height:1">✦</div>`;
-  const courses=r.courses.length?`<table style="width:100%;border-collapse:collapse;margin-bottom:10px;background:#1e293b;border:1px solid #334155"><thead><tr style="background:#0f172a;border-bottom:2px solid #facc15"><th style="${th}">Course</th><th style="${th}">Dates</th><th style="${th}text-align:center">Sessions</th><th style="${th}text-align:right">Total</th></tr></thead><tbody>${r.courses.map(c=>`<tr><td style="${td}font-weight:bold">${c.number}${c.payState===2?' <span style="color:#f87171">✕</span>':''}</td><td style="${td}">${c.range}</td><td style="${td}text-align:center">${c.done}/${c.total}${c.cancelled?` <span style="color:#f87171">(−${c.cancelled})</span>`:''}</td><td style="${td}text-align:right;font-weight:bold;color:#34d399">${money(c.earned)}</td></tr>`).join('')}<tr style="background:#0f172a"><td colspan="2" style="${td}font-weight:bold;color:#facc15">Total</td><td style="${td}text-align:center;font-weight:bold">${r.done}</td><td style="${td}text-align:right;font-weight:bold;color:#facc15">${money(r.earned)}</td></tr></tbody></table>`:'<div style="padding:10px;text-align:center;color:#94a3b8;font-size:12px">Nothing owed.</div>';
-  let days='';
-  if(r.days.length){
-    const per=Math.max(14,Math.ceil(r.days.length/4)),chunks=[];
-    for(let i=0;i<r.days.length;i+=per)chunks.push(r.days.slice(i,i+per));
-    days=`<div style="display:flex;gap:10px;align-items:flex-start">`+chunks.map(ch=>`<table style="flex:1;border-collapse:collapse;background:#1e293b;border:1px solid #334155"><thead><tr style="background:#0f172a;border-bottom:2px solid #facc15"><th style="${th}">Date</th><th style="${th}">Day</th><th style="${th}">Time</th><th style="${th}text-align:right">Price</th><th style="${th}text-align:right">Total</th></tr></thead><tbody>${ch.map(d=>{
-      const cx=d.cancelled?'text-decoration:line-through;color:#f87171;':'';
-      const note=d.cancelled?(d.to?` <span style="color:#fbbf24">↪ ${keyLabel(d.to)}</span>`:''):(d.mult>1?` <span style="color:#34d399;font-weight:bold">×${d.mult}</span>`:'');
-      return `<tr style="${d.cancelled?'background:#3f1d1d':''}"><td style="${td}${cx}">${fmtLong(d.date)}</td><td style="${td}${cx}">${FULL[d.day]||d.day}</td><td style="${td}${d.cancelled?cx:'color:#38bdf8'}">${d.time}</td><td style="${td}text-align:right;${d.cancelled?'color:#f87171':''}">${d.cancelled?'Cancelled':money(d.rate*d.mult)}${note}</td><td style="${td}text-align:right;font-weight:bold">${money(d.running)}</td></tr>`}).join('')}</tbody></table>`).join('')+'</div>';
-  }
-  return `<div style="position:relative;width:1080px;box-sizing:border-box;margin:0 auto;background:#0f172a;color:#fff;font-family:Arial,sans-serif;border:3px double #facc15;border-radius:16px;padding:24px 26px">
-${corner('top:6px;left:6px;','border-right:0;border-bottom:0;')}${corner('top:6px;right:6px;','border-left:0;border-bottom:0;')}${corner('bottom:6px;left:6px;','border-right:0;border-top:0;')}${corner('bottom:6px;right:6px;','border-left:0;border-top:0;')}${mark('top:-8px;')}${mark('bottom:-8px;')}
-<div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #facc15;padding-bottom:9px;margin-bottom:10px"><div><h2 style="margin:0;font-size:22px">SMART <span style="color:#facc15">TUTOR</span></h2><p style="margin:2px 0 0;color:#94a3b8;font-size:11px">Account Statement</p></div><div style="background:#1e293b;padding:6px 12px;border-radius:6px;font-weight:bold;font-size:12px;border:1px solid #334155;text-align:right;line-height:1.3"><div>${escHtml(db.teacherName||'Teacher')}</div>${ph}</div></div>
-<div style="display:flex;gap:10px;margin-bottom:10px"><div style="flex:1;background:#1e293b;padding:9px 12px;border-radius:8px;border:1px solid #334155;border-left:4px solid ${s.color||'#3b82f6'}"><h3 style="margin:0 0 3px;font-size:18px">🎓 ${escHtml(s.name)}</h3><p style="margin:0;font-size:11px;color:#94a3b8">Account up to ${fmtLong(cutoff)} · ${last}</p></div><div style="min-width:200px;background:#1e293b;padding:8px 14px;border-radius:8px;border:1px solid #475569;text-align:center"><span style="font-size:11px;color:#94a3b8;display:block">Amount Due</span><strong style="font-size:26px;color:#facc15">${money(r.earned)}</strong></div></div>
-${courses}${days}<div style="text-align:center;border-top:1px dashed #334155;margin-top:10px;padding-top:8px;color:#64748b;font-size:11px">✦ Thank you for trusting us with your education ✦</div></div>`;
-}
-function accSelection(){
-  const cutoff=ymdToUTC($('accDate').value);if(cutoff==null){alert('Please pick a date.');return null}
-  const pick=$('accStudent').value,students=db.students.filter(x=>pick==='all'||String(x.id)===pick);
-  if(!students.length){alert('No students to export.');return null}
-  return{cutoff,students};
-}
-function printAccountReport(){
-  const sel=accSelection();if(!sel)return;
-  const c=$('studentPrintContainer');
-  c.innerHTML=sel.students.map((st,i)=>`<div class="acc-page" style="${i<sel.students.length-1?'page-break-after:always':''}">${accLandHTML(computeStatement(st,sel.cutoff),sel.cutoff)}</div>`).join('');
-  c.style.cssText='display:block;position:absolute;left:-99999px;top:0;width:1080px;visibility:hidden';
-  c.querySelectorAll('.acc-page').forEach(p=>{const k=p.firstElementChild;k.style.zoom=Math.min(1,725/k.offsetHeight)});
-  c.style.cssText='';
-  document.body.classList.add('print-single');
-  const st=setPageStyle('size:A4 landscape;margin:5mm');
-  const done=()=>{st.remove();document.body.classList.remove('print-single');removeEventListener('afterprint',done)};
-  addEventListener('afterprint',done);setTimeout(()=>print(),150);
-}
-async function accountImages(share){
-  const sel=accSelection();if(!sel)return;
-  if(typeof html2canvas==='undefined'){alert('The image library could not be loaded.');return}
-  showToast('Preparing image…');
-  try{
-    const files=[],date=$('accDate').value;
-    for(const st of sel.students){
-      const canvas=await cardCanvas(accLandHTML(computeStatement(st,sel.cutoff),sel.cutoff),1080);
-      files.push({name:`Account_${cleanName(st.name)}_${date}.png`,blob:await new Promise(r=>canvas.toBlob(r,'image/png')),canvas});
-    }
-    if(share&&navigator.canShare&&navigator.share){
-      const list=files.map(f=>new File([f.blob],f.name,{type:'image/png'}));
-      if(navigator.canShare({files:list})){try{await navigator.share({files:list,title:'Account Statement'});return}catch(e){if(e&&e.name==='AbortError')return}}
-    }
-    for(const f of files){const a=document.createElement('a');a.download=f.name;a.href=f.canvas.toDataURL('image/png');document.body.appendChild(a);a.click();a.remove();if(files.length>1)await new Promise(r=>setTimeout(r,400))}
-    showToast('Image saved ✅');
-  }catch(e){alert('Could not create the image. Please try again.')}
-}
-
 /* ===== Settings / backup ===== */
 function resetAllStartDates(){
   const d=$('courseBaseDate').value;if(!d){alert('Please select a valid date first');return}
@@ -993,7 +928,7 @@ function trHTML(h){
   if(r)r.setAttribute('style','direction:rtl;'+(r.getAttribute('style')||''));
   return t.innerHTML;
 }
-['studentReportHTML','periodReportHTML','accLandHTML'].forEach(name=>{
+['studentReportHTML','periodReportHTML'].forEach(name=>{
   const f=window[name];window[name]=function(){return trHTML(f.apply(this,arguments))};
 });
 const ol=Date.prototype.toLocaleDateString;
@@ -1328,91 +1263,7 @@ document.addEventListener('pointerdown',()=>{if(!persisted)askPersist()},{once:t
 label();
 })();
 </script>
-<style>
-#accHeader th{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-#weekBar{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
-#weekBar button{margin:0}
-</style>
-<script>
-/* ===== Hide a week and everything before it (long press on week date) ===== */
-(function(){
-  const T=(en,ar)=>document.documentElement.lang==='ar'?ar:en;
-  const DAY=86400000;
-  const anchor=i=>ymdToUTC(db.courseStartDate)+i*7*DAY;
-  const key=i=>new Date(anchor(i)).toISOString().slice(0,10);
-  const label=i=>{const d=new Date(anchor(i)+5*DAY);return d.getUTCDate()+'/'+(d.getUTCMonth()+1)};
-  const localToday=()=>{const n=new Date();return Date.UTC(n.getFullYear(),n.getMonth(),n.getDate())};
 
-  /* number of hidden weeks from the start */
-  const hiddenCount=()=>{
-    let c=0;
-    if(db.hiddenUntil)while(c<reportWeeks()&&key(c)<=db.hiddenUntil)c++;
-    return c;
-  };
-  function setCount(c){
-    commitChange();
-    db.hiddenUntil=c>0?key(c-1):'';
-    delete db.hiddenWeeks;
-    save();
-  }
-
-  const bar=document.createElement('div');
-  bar.id='weekBar';
-  $('printArea').before(bar);
-
-  function addButton(text,bg,fn){
-    const b=document.createElement('button');
-    b.className='action-btn';
-    b.style.background=bg;
-    b.style.color='#fff';
-    b.textContent=text;
-    b.onclick=fn;
-    bar.appendChild(b);
-  }
-
-  function applyHidden(){
-    const c=hiddenCount();
-    document.querySelectorAll('#accHeader, #accTotalHeader tr, #accBody tr').forEach(row=>{
-      for(let i=0;i<reportWeeks();i++){
-        const cell=row.children[i+1];
-        if(cell)cell.style.display=i<c?'none':'';
-      }
-    });
-    bar.innerHTML='';
-    addButton('🙈 '+T('Hide finished weeks','إخفاء الأسابيع المنتهية'),'#475569',()=>{
-      let n=0;
-      while(n<reportWeeks()&&anchor(n)+6*DAY<localToday())n++;
-      setCount(Math.max(n,hiddenCount()));
-    });
-    if(!c)return;
-    addButton('＋ '+T('Show week ','إرجاع أسبوع ')+label(c-1),'#334155',()=>setCount(c-1));
-    addButton('👁️ '+T('Show all','إظهار الكل')+' ('+c+')','#16a34a',()=>setCount(0));
-  }
-
-  const head=$('accHeader');
-  let timer=null,blockClick=false,x=0,y=0;
-  const stop=()=>clearTimeout(timer);
-  head.addEventListener('pointerdown',e=>{
-    stop();blockClick=false;x=e.clientX;y=e.clientY;
-    const th=e.target.closest('th');
-    if(!th||th.cellIndex===0)return;
-    const i=th.cellIndex-1;
-    timer=setTimeout(()=>{
-      blockClick=true;
-      if(navigator.vibrate)navigator.vibrate(40);
-      setCount(i+1);
-    },600);
-  });
-  head.addEventListener('pointermove',e=>{if(Math.hypot(e.clientX-x,e.clientY-y)>10)stop()});
-  ['pointerup','pointercancel','pointerleave'].forEach(n=>head.addEventListener(n,stop));
-  head.addEventListener('click',e=>{if(blockClick){e.stopPropagation();blockClick=false}},true);
-  head.addEventListener('contextmenu',e=>e.preventDefault());
-
-  const oldRender=window.render;
-  window.render=function(){oldRender.apply(this,arguments);applyHidden()};
-  new MutationObserver(applyHidden).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
-})();
-</script>
 <style>
 #accHeader th{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #weekModal button{width:100%;margin:0 0 8px;padding:12px;justify-content:center;color:#fff}
@@ -1515,29 +1366,11 @@ label();
   if($('accHeader').children.length)applyHidden();
 })();
 </script>
-<style>.container #weekBar{display:none!important}</style>
-<style>
-header{flex-direction:row!important;flex-wrap:nowrap!important;justify-content:space-between!important;padding:6px!important;gap:4px!important}
-header>div:first-child{font-size:10px!important;white-space:nowrap}
-header>div:last-child{width:auto!important;flex-wrap:nowrap!important;justify-content:flex-end!important;gap:3px!important}
-header>div:last-child>button{flex:0 0 32px!important;width:32px!important;height:32px!important;min-width:0!important;margin:0!important;padding:0!important;border-radius:50%!important;justify-content:center!important;font-size:14px!important;overflow:hidden}
-header button[onclick^="openExport"],header button[onclick^="undo"],header button[onclick^="toggleSidebar"]{font-size:0!important}
-header button[onclick^="openExport"]::before{content:"🖨️";font-size:15px}
-header button[onclick^="undo"]::before{content:"↩️";font-size:15px}
-header button[onclick^="toggleSidebar"]::before{content:"➕";font-size:14px}
-header #langBtn{font-size:8px!important;white-space:nowrap}
-</style>
-<style>
-header{padding:6px!important;gap:4px}
-header>div:first-child{width:46px;font-size:11px;line-height:1.2;overflow-wrap:anywhere}
-header>div:first-child span{display:block}
-header>div:last-child{gap:4px!important}
-header>div:last-child>button{height:38px!important;margin:0!important;flex-shrink:0}
-header .acc-icon-btn{width:34px!important;height:34px!important;font-size:16px!important}
-header .action-btn{width:46px;padding:0!important;flex-direction:column;justify-content:center;gap:1px;font-size:8.5px!important;line-height:1.3;border-radius:8px}
-</style>
+
 <style>
 html body header{flex-direction:row!important;flex-wrap:nowrap!important;justify-content:space-between!important;align-items:center!important;padding:6px!important;gap:4px!important}
+html body header>div:first-child{width:46px;font-size:10px!important;line-height:1.2;white-space:nowrap}
+html body header>div:first-child span{display:block}
 html body header>div:last-child{display:flex!important;flex-wrap:nowrap!important;justify-content:flex-end!important;align-items:center!important;gap:4px!important;width:auto!important}
 html body header>div:last-child>button{box-sizing:border-box!important;flex:0 0 36px!important;width:36px!important;height:36px!important;min-width:0!important;margin:0!important;padding:0!important;border-radius:50%!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;overflow:hidden!important;line-height:1!important;gap:0!important;flex-direction:row!important}
 html body header button.action-btn:not(#langBtn){font-size:0!important}
@@ -1548,203 +1381,7 @@ html body header button[onclick^="toggleSidebar"]::before{content:"➕"}
 html body header #langBtn{font-size:8px!important;font-weight:bold;flex-direction:column!important;white-space:normal!important;text-align:center}
 html body header .acc-icon-btn{font-size:16px!important}
 </style>
-<script>
-/* ===== Coloured calendar of taken sessions, inside the student account ===== */
-(function(){
-  const T=(en,ar)=>document.documentElement.lang==='ar'?ar:en;
-  const DAY=86400000;
-  const res=$('accountResult');
-  if(!res||$('stcalBar'))return;
-  let mode='table',cur=null,selDay=null;
 
-  const bar=document.createElement('div');bar.id='stcalBar';
-  bar.innerHTML='<button type="button" class="action-btn" id="stcalBtnTable" onclick="__stCalSetMode(\'table\')"></button>'
-    +'<button type="button" class="action-btn" id="stcalBtnCal" onclick="__stCalSetMode(\'calendar\')"></button>';
-  const view=document.createElement('div');view.id='stcalView';
-  res.parentNode.insertBefore(bar,res);
-  res.parentNode.insertBefore(view,res);
-
-  const localTodayMs=()=>{const n=new Date();return Date.UTC(n.getFullYear(),n.getMonth(),n.getDate())};
-  const monthOf=ms=>{const d=new Date(ms);return{y:d.getUTCFullYear(),m:d.getUTCMonth()}};
-  const safeColor=c=>/^#[0-9a-f]{3,8}$/i.test(c||'')?c:'#3b82f6';
-
-  const STATUS={
-    taken:{bg:'#16a34a',en:'Taken',ar:'أخذها'},
-    cancelled:{bg:'#94a3b8',en:'Cancelled',ar:'ملغاة'},
-    compensated:{bg:'#318CE7',en:'Compensated (double)',ar:'تعويض (مضاعفة)'},
-    extra:{bg:'#318CE7',en:'Extra session',ar:'حصة إضافية'},
-    upcoming:{bg:'#64748b',en:'Upcoming',ar:'قادمة'},
-    off:{bg:'#6366f1',en:'Holiday / break',ar:'إجازة / توقف'}
-  };
-  const stLabel=k=>T(STATUS[k].en,STATUS[k].ar);
-
-  function collect(s,cutoff){
-    const canc=s.cancelledSessions||{},ms=s.mergedSessions||{},ex=s.extraSessions||{},mv=s.movedSessions||{};
-    const src2t={};
-    Object.keys(ms).forEach(t=>(ms[t]||[]).forEach(x=>{if(canc[x])src2t[x]=t}));
-    const perWeek=(s.schedules||[]).filter(sc=>JS_DAY[sc.day]!=null).length;
-    const todayMs=localTodayMs(),sessions=[];
-    getPeriods(s,true).forEach(g=>{
-      const total=g.isPartial?perWeek*g.cycle:g.sessions.length;
-      const rate=total?g.price/total:0;
-      g.sessions.forEach(se=>{
-        const k=sk(se.date,se.time),m=mv[k];
-        const eff=(m&&m.date!=null)?m.date:se.date;
-        if(eff>cutoff&&eff<=todayMs)return;
-        const isCanc=!!canc[k];
-        const mergedN=isCanc?0:(ms[k]||[]).filter(x=>canc[x]).length;
-        const extraN=isCanc?0:(Number(ex[k])||0);
-        const mult=isCanc?0:1+mergedN+extraN;
-        const status=isCanc?'cancelled':(eff>todayMs?'upcoming':(mergedN>0?'compensated':(extraN>0?'extra':'taken')));
-        const price=isCanc?0:round2(rate*mult);
-        sessions.push({orig:se.date,eff,time:se.time,day:se.day,status,mult,moved:!!(m&&m.date!=null),to:src2t[k]||null,price,course:g.number});
-      });
-    });
-    return sessions;
-  }
-
-  function offWeek(s,ms){
-    const b=ymdToUTC(db.courseStartDate);if(b==null)return false;
-    const i=Math.floor((ms-b)/(7*DAY));
-    return i>=0&&((db.holidays||[]).includes(i)||(s.financialMap||{})[i]==3);
-  }
-  function dayStatus(list){
-    const live=list.filter(x=>x.status!=='cancelled');
-    if(!live.length)return'cancelled';
-    if(live.some(x=>x.status==='compensated'||x.status==='extra'||x.mult>1))return'double';
-    if(live.some(x=>x.status==='taken'))return'session';
-    return'upcoming';
-  }
-  const CLS={session:'stcal-session',double:'stcal-double',cancelled:'stcal-cancelled',upcoming:'stcal-upcoming'};
-
-  function render(){
-    const sel=$('accStudent').value,cutoff=ymdToUTC($('accDate').value);
-    if(sel==='all'||cutoff==null){
-      view.innerHTML=db.students.length
-        ?'<div style="font-size:11px;color:#64748b;margin-bottom:6px">'+T('Choose a student to see the calendar','اختر طالباً لعرض التقويم')+'</div>'
-          +db.students.map(s=>`<button type="button" class="action-btn stcal-pick" onclick="__stCalPick(${s.id})"><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:${safeColor(s.color)}"></span> ${escHtml(s.name)}</button>`).join('')
-        :'<div style="font-size:11px;color:#64748b">'+T('No students yet.','لا يوجد طلاب.')+'</div>';
-      return;
-    }
-    const s=db.students.find(x=>String(x.id)===sel);if(!s){view.innerHTML='';return}
-    const list=collect(s,cutoff);
-    if(!cur)cur=monthOf(localTodayMs());
-    const byDay={};
-    list.forEach(x=>(byDay[x.eff]=byDay[x.eff]||[]).push(x));
-    const inMonth=list.filter(x=>{const m=monthOf(x.eff);return m.y===cur.y&&m.m===cur.m});
-    const cnt=f=>inMonth.filter(f).length;
-    const first=Date.UTC(cur.y,cur.m,1),n=new Date(Date.UTC(cur.y,cur.m+1,0)).getUTCDate();
-    const off=(new Date(first).getUTCDay()+1)%7,tdy=localTodayMs();
-    const loc=document.documentElement.lang==='ar'?'ar-u-nu-latn':'en-GB';
-    const label=new Date(first).toLocaleDateString(loc,{month:'long',year:'numeric',timeZone:'UTC'});
-    const wd=document.documentElement.lang==='ar'
-      ?['السبت','الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة']
-      :['Sat','Sun','Mon','Tue','Wed','Thu','Fri'];
-    let cells='';
-    for(let i=0;i<off;i++)cells+='<div></div>';
-    for(let d=1;d<=n;d++){
-      const ms=Date.UTC(cur.y,cur.m,d),l=byDay[ms]||[];
-      let cls='stcal-day',extra='';
-      if(l.length){
-        cls+=' '+CLS[dayStatus(l)];
-        const tot=l.filter(x=>x.status!=='cancelled').reduce((a,x)=>a+x.mult,0);
-        if(tot>1)extra+=`<span class="stcal-badge">×${tot}</span>`;
-        if(l.some(x=>x.moved))extra+='<span class="stcal-moved"></span>';
-        extra+='<div class="stcal-dots">'+l.slice(0,4).map(()=>'<i class="stcal-dot"></i>').join('')+'</div>';
-      }else if(offWeek(s,ms))cls+=' stcal-off';
-      if(ms===tdy)cls+=' stcal-today';
-      if(ms===selDay)cls+=' stcal-sel';
-      cells+=`<div class="${cls}" onclick="__stCalSel(${ms})"><span class="stcal-num">${d}</span>${extra}</div>`;
-    }
-    const legend=[['#16a34a',T('Taken','أخذها')],['#318CE7',T('Double / extra','مضاعفة / إضافية')],['#e5e7eb',T('Cancelled / break','ملغاة / إجازة')],['#fff',T('Upcoming (dashed)','قادمة (متقطع)')]]
-      .map(x=>`<span><i style="background:${x[0]}"></i>${x[1]}</span>`).join('');
-    let details='';
-    if(selDay!=null){
-      const l=byDay[selDay]||[];
-      const rows=l.length?l.map(x=>`<div class="stcal-row"><span class="stcal-chip" style="background:${STATUS[x.status].bg}">${stLabel(x.status)}</span><b>${x.time}</b><span>${x.status==='cancelled'?T('Not charged','لا تُحتسب'):money(x.price)}</span>${x.mult>1?`<span class="stcal-badge" style="position:static">×${x.mult}</span>`:''}${x.moved?'<span>📅</span>':''}${x.to?`<span style="color:#b45309">↪ ${keyLabel(x.to)}</span>`:''}
-<span style="flex:1"></span>
-<button type="button" class="action-btn" style="margin:0;padding:5px 9px;background:${x.status==='cancelled'?'#16a34a':'#ef4444'};color:#fff" onclick="__stCalCancel(${s.id},${x.orig},'${x.time}')">${x.status==='cancelled'?T('Restore','استعادة'):T('Cancel','إلغاء')}</button>${x.status==='cancelled'?'':`<button type="button" class="action-btn" style="margin:0 4px;padding:5px 9px;background:#6366f1;color:#fff" onclick="openMoveSession(${s.id},${x.orig},'${x.time}')">📅</button>`}</div>`).join('')
-        :`<div style="font-size:11px;color:#64748b">${offWeek(s,selDay)?stLabel('off'):T('No sessions on this day.','لا توجد حصص في هذا اليوم.')}</div>`;
-      details=`<div class="stcal-details" style="border-inline-start:4px solid ${safeColor(s.color)}"><h4>${fmtUTC(selDay,{weekday:'long',day:'numeric',month:'short',year:'numeric'})}</h4>${rows}</div>`;
-    }
-    view.innerHTML=`<div class="stcal-nav"><button type="button" class="action-btn" onclick="__stCalNav(-1)">›</button><div class="stcal-month">${label}</div><button type="button" class="action-btn" onclick="__stCalNav(1)">‹</button><button type="button" class="action-btn stcal-today" onclick="__stCalToday()">${T('Today','اليوم')}</button></div>
-<div class="stcal-sum"><div class="stcal-stat"><span>${T('Taken','أخذها')}</span><b>${cnt(x=>x.status==='taken'||x.status==='compensated'||x.status==='extra')}</b></div><div class="stcal-stat"><span>${T('Cancelled','ملغاة')}</span><b>${cnt(x=>x.status==='cancelled')}</b></div><div class="stcal-stat"><span>${T('Double','مضاعفة')}</span><b>${cnt(x=>x.mult>1)}</b></div><div class="stcal-stat"><span>${T('Upcoming','قادمة')}</span><b>${cnt(x=>x.status==='upcoming')}</b></div></div>
-<div class="stcal-grid">${wd.map(w=>`<div class="stcal-wd">${w}</div>`).join('')}${cells}</div>
-<div class="stcal-legend">${legend}</div>${details}`;
-  }
-
-  function labels(){
-    $('stcalBtnTable').textContent='📋 '+T('Table','جدول');
-    $('stcalBtnCal').textContent='🗓️ '+T('Calendar','تقويم');
-  }
-  function applyMode(){
-    res.style.display=mode==='table'?'':'none';
-    view.style.display=mode==='calendar'?'block':'none';
-    $('stcalBtnTable').classList.toggle('stcal-on',mode==='table');
-    $('stcalBtnCal').classList.toggle('stcal-on',mode==='calendar');
-    labels();
-    if(mode==='calendar')render();
-  }
-
-  window.__stCalSetMode=m=>{mode=m;applyMode()};
-  window.__stCalNav=d=>{
-    if(!cur)cur=monthOf(localTodayMs());
-    const t=new Date(Date.UTC(cur.y,cur.m+d,1));cur={y:t.getUTCFullYear(),m:t.getUTCMonth()};selDay=null;render();
-  };
-  window.__stCalToday=()=>{cur=monthOf(localTodayMs());selDay=localTodayMs();render()};
-  window.__stCalSel=ms=>{selDay=(selDay===ms)?null:ms;render()};
-  window.__stCalPick=id=>{$('accStudent').value=String(id);runAccount()};
-  window.__stCalCancel=(id,d,t)=>toggleCancelSession(id,d,t);
-
-  const _ra=window.runAccount;
-  window.runAccount=function(){
-    _ra.apply(this,arguments);
-    labels();
-    if(mode==='calendar')render();
-  };
-  const _oa=window.openAccount;
-  window.openAccount=function(){cur=null;selDay=null;return _oa.apply(this,arguments)};
-
-  new MutationObserver(()=>{labels();if(mode==='calendar')render()}).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
-  applyMode();
-})();
-<style>
-#stcalBar{display:flex;gap:6px;margin:10px 0 4px}
-#stcalBar button{flex:1;margin:0;padding:10px 6px;justify-content:center;background:#e2e8f0;color:#0f172a}
-#stcalBar button.stcal-on{background:#0f172a;color:#facc15}
-#stcalView{display:none;margin-top:8px;color:#1e293b}
-.stcal-nav{display:flex;align-items:center;gap:6px;margin-bottom:8px}
-.stcal-nav .stcal-month{flex:1;text-align:center;font-weight:900;font-size:15px;color:#0f172a}
-.stcal-nav button{margin:0;padding:8px 12px;justify-content:center;background:#0f172a;color:#fff}
-.stcal-nav button.stcal-today{background:#facc15;color:#000}
-.stcal-sum{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-bottom:8px}
-.stcal-stat{background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:6px 4px;text-align:center}
-.stcal-stat span{display:block;font-size:9.5px;color:#64748b}
-.stcal-stat b{font-size:13px;color:#0f172a}
-.stcal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
-.stcal-wd{text-align:center;font-size:10px;font-weight:bold;color:#64748b;padding:2px 0}
-.stcal-day{position:relative;min-height:52px;border:2px solid #e2e8f0;border-radius:9px;background:#fff;color:#0f172a;font-size:13px;font-weight:bold;cursor:pointer;padding:4px 2px 14px;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-.stcal-day .stcal-num{display:block;line-height:1.1}
-.stcal-day.stcal-session{background:#16a34a;border-color:#15803d;color:#fff}
-.stcal-day.stcal-double{background:#318CE7;border-color:#1d6fb8;color:#fff}
-.stcal-day.stcal-cancelled,.stcal-day.stcal-off{background:#e5e7eb;border-color:#cbd5e1;color:#64748b}
-.stcal-day.stcal-cancelled .stcal-num{text-decoration:line-through}
-.stcal-day.stcal-upcoming{background:#fff;border:2px dashed #94a3b8;color:#475569}
-.stcal-day.stcal-today{box-shadow:0 0 0 2px #0f172a inset}
-.stcal-day.stcal-sel{outline:3px solid #facc15;outline-offset:-1px}
-.stcal-badge{position:absolute;top:2px;inset-inline-end:3px;font-size:9px;font-weight:900;background:#0f172a;color:#facc15;border-radius:7px;padding:0 4px;line-height:1.5}
-.stcal-moved{position:absolute;top:3px;inset-inline-start:4px;width:8px;height:8px;border-radius:50%;background:#0f172a;border:1.5px solid #fff}
-.stcal-dots{position:absolute;bottom:4px;left:0;right:0;display:flex;gap:2px;justify-content:center}
-.stcal-dot{width:7px;height:7px;border-radius:50%;background:currentColor;opacity:.75}
-.stcal-legend{display:flex;flex-wrap:wrap;gap:4px 10px;margin:8px 0 2px;font-size:10.5px;color:#334155}
-.stcal-legend i{display:inline-block;width:11px;height:11px;border-radius:3px;vertical-align:-1px;margin-inline-end:3px;border:1px solid rgba(15,23,42,.3)}
-.stcal-details{margin-top:10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:10px}
-.stcal-details h4{margin:0 0 6px;font-size:13px;color:#0f172a}
-.stcal-row{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:7px 8px;margin-bottom:6px;font-size:11.5px}
-.stcal-chip{border-radius:8px;padding:1px 7px;font-size:10px;font-weight:bold;color:#fff}
-.stcal-pick{display:block;width:100%;margin:0 0 6px;padding:11px;justify-content:flex-start;background:#f1f5f9;color:#0f172a}
-</style>
-</script>
 <style>
 #stcalBar{display:flex;gap:6px;margin:10px 0 4px}
 #stcalBar button{flex:1;margin:0;padding:10px 6px;justify-content:center;background:#e2e8f0;color:#0f172a}
@@ -1937,6 +1574,7 @@ ${x.status==='cancelled'?'':`<button type="button" class="action-btn" style="bac
   applyMode();
 })();
 </script>
+
 <script>
 /* ===== تحكم كامل في أيام الكالندر: إضافة (مفردة/مضاعفة) + إلغاء/استعادة + حذف ===== */
 (function(){
@@ -2022,6 +1660,7 @@ ${a.c?'':`<button type="button" class="action-btn" style="background:#f97316" on
   watch();enhance();
 })();
 </script>
+
 <style>
 #dayMenu{position:fixed;z-index:9000;background:#fff;border:2px solid #0f172a;border-radius:12px;padding:8px;box-shadow:0 6px 22px rgba(0,0,0,.45);width:210px;color:#0f172a}
 #dayMenu h5{margin:0 0 6px;font-size:12px;text-align:center}
@@ -2059,7 +1698,6 @@ ${has?`<button type="button" class="action-btn" style="background:#ef4444" oncli
     m.style.top=Math.max(6,Math.min(y-20,innerHeight-h-6))+'px';
   }
 
-  /* حصص اليوم الأصلية (من الجدول) يتم إلغاؤها/استعادتها، ولو مفيش حصة أصلية بنضيف حصة ملغاة */
   window.__dayMenu=(id,ms,op)=>{
     const s=stu(id);if(!s)return;
     const t=$('dayMenuTime').value;
@@ -2088,12 +1726,12 @@ ${has?`<button type="button" class="action-btn" style="background:#ef4444" oncli
   });
   view.addEventListener('pointermove',e=>{if(Math.hypot(e.clientX-sx,e.clientY-sy)>10)stop()});
   ['pointerup','pointercancel','pointerleave'].forEach(n=>view.addEventListener(n,stop));
-  /* لو حصل ضغط مطوّل ما نفتحش تفاصيل اليوم بالضغطة العادية */
   view.addEventListener('click',e=>{if(fired){e.stopPropagation();e.preventDefault();fired=false}},true);
   view.addEventListener('contextmenu',e=>{if(e.target.closest('.stcal-day'))e.preventDefault()});
   document.addEventListener('pointerdown',e=>{if(!e.target.closest('#dayMenu')&&!e.target.closest('.stcal-day'))closeMenu()});
 })();
 </script>
+
 <script>
 /* ===== طباعة / صورة / مشاركة كالندر الطالب لفترة الدفع ===== */
 (function(){
@@ -2231,6 +1869,7 @@ ${has?`<button type="button" class="action-btn" style="background:#ef4444" oncli
   };
 })();
 </script>
+
 <style>
 .stcal-day.stcal-red{background:#dc2626!important;border-color:#991b1b!important;color:#fff!important}
 .stcal-redtag{position:absolute;bottom:1px;left:0;right:0;font-size:8px;font-weight:bold;text-align:center}
@@ -2243,7 +1882,6 @@ ${has?`<button type="button" class="action-btn" style="background:#ef4444" oncli
   const DAY=86400000;
   const stu=id=>db.students.find(x=>x.id===id);
 
-  /* تلوين الأيام الحمراء في الكالندر */
   const obs=new MutationObserver(paint);
   const watch=()=>obs.observe(view,{childList:true,subtree:true});
   function paint(){
@@ -2301,56 +1939,7 @@ ${has?`<button type="button" class="action-btn" style="background:#ef4444" oncli
   };
 })();
 </script>
-<script>
-/* ===== مرونة تحديد بداية الطباعة ===== */
-(function(){
-  const bar=$('stcalPrint');if(!bar)return;
-  const T=(en,ar)=>document.documentElement.lang==='ar'?ar:en;
-  const DAY=86400000;
 
-  const box=document.createElement('div');
-  box.style.cssText='display:flex;gap:5px;align-items:center;margin:0 0 6px;flex-wrap:wrap';
-  box.innerHTML='<span id="spFromLbl" style="font-size:11px;font-weight:bold;color:#334155;flex:1 1 100%"></span>'
-    +'<input type="date" id="spFrom" style="flex:1;margin:0;padding:6px">'
-    +'<button type="button" class="action-btn" id="spFromClr" style="margin:0;padding:7px 10px;background:#e2e8f0;color:#000"></button>';
-  bar.insertBefore(box,$('spPeriod').nextSibling);
-
-  function labels(){
-    $('spFromLbl').textContent='📅 '+T('Print from date (optional)','بداية الطباعة من (اختياري)');
-    $('spFromClr').textContent=T('Reset','مسح');
-  }
-  labels();
-  $('spFromClr').onclick=()=>{$('spFrom').value=''};
-  new MutationObserver(labels).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
-
-  /* لما تغيّر الفترة أو الطالب، نمسح التاريخ */
-  $('spPeriod').addEventListener('change',()=>{$('spFrom').value=''});
-  $('accStudent').addEventListener('change',()=>{$('spFrom').value=''});
-
-  const _run=window.__spRun;
-  window.__spRun=async function(action){
-    const v=$('spFrom').value;
-    if(!v)return _run.apply(this,arguments);
-    const s=db.students.find(x=>String(x.id)===$('accStudent').value);
-    if(!s)return _run.apply(this,arguments);
-    const idx=Number($('spPeriod').value),g0=getPeriods(s,true)[idx];
-    if(!g0)return _run.apply(this,arguments);
-    const from=ymdToUTC(v);
-    if(from==null)return _run.apply(this,arguments);
-    if(from>g0.endMs){alert(T('The date is after the end of this period.','التاريخ بعد نهاية هذه الفترة.'));return}
-
-    /* نتجاوز علامة اليوم الأحمر ونبدأ من التاريخ المحدد */
-    const me=s.monthEnds,gp=window.getPeriods;
-    s.monthEnds={};
-    window.getPeriods=function(){
-      return gp.apply(this,arguments).map(g=>g.number!==g0.number?g:
-        Object.assign({},g,{startMs:Math.max(from,g.startMs),sessions:g.sessions.filter(se=>se.date>=from)}));
-    };
-    try{return await _run.apply(this,arguments)}
-    finally{window.getPeriods=gp;if(me)s.monthEnds=me;else delete s.monthEnds}
-  };
-})();
-</script>
 <script>
 /* ===== مرونة تحديد بداية الطباعة (تقبل تاريخ قبل بداية الفترة) ===== */
 (function(){
@@ -2390,7 +1979,6 @@ ${has?`<button type="button" class="action-btn" style="background:#ef4444" oncli
     s.monthEnds={};
     window.getPeriods=function(){
       const all=gp.apply(this,arguments);
-      /* حصص كل الفترات من التاريخ المحدد لحد نهاية الفترة المختارة */
       const ss=[].concat(...all.filter(x=>x.number<=g0.number).map(x=>x.sessions))
         .filter(se=>se.date>=from&&se.date<=g0.endMs)
         .sort((a,b)=>a.date-b.date||a.min-b.min);
