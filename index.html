@@ -670,7 +670,7 @@ function render(){
   db.students.forEach(s=>{
     s.financialMap=s.financialMap||{};
     const cur=(s.periods||[]).slice(-1)[0],sub=cur?cur.price||0:0;
-    rows+=`<tr><td class="sticky-name" style="background:${s.color||'#3b82f6'}!important" onclick="openEdit(${s.id})" title="${escHtml(s.name)}">${escHtml(s.name)}<div class="sub-price">${sub}</div></td>`;
+    rows+=`<tr data-sid="${s.id}"><td class="sticky-name" style="background:${s.color||'#3b82f6'}!important" onclick="openEdit(${s.id})" title="${escHtml(s.name)}">${escHtml(s.name)}<div class="sub-price">${sub}</div></td>`;
     dates.forEach((d,i)=>{
       const isHol=db.holidays.includes(i),v=s.financialMap[i]||0,isDis=v==3;
       const ap=s.periods?[...s.periods].reverse().find(p=>d>=new Date(p.startDate)):null;
@@ -2098,6 +2098,170 @@ ${has?`<button type="button" class="action-btn" style="background:#ef4444" oncli
     try{await saveCanvas(await cardCanvas(html,820),`Calendar_P${g.number}_${cleanName(s.name)}.png`,action==='share',`${s.name} – ${T('Period','الفترة')} ${g.number}`)}
     catch(e){alert(T('Could not create the image. Please try again.','تعذّر إنشاء الصورة. حاول مرة أخرى.'))}
   };
+})();
+</script>
+<style>
+/* ===== Reorder students: long press in accounts ===== */
+#accBody .sticky-name,#accountResult .acc-card h4{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:pan-x}
+#accBody tr.reorder-src{opacity:.35}
+#accBody tr.reorder-src td{outline:2px dashed #facc15;outline-offset:-2px}
+#accountResult .acc-card.reorder-src{opacity:.4;outline:2px dashed #facc15;outline-offset:-2px}
+#reorderGhost{position:fixed;z-index:9999;pointer-events:none;color:#fff;font-weight:900;font-size:12px;padding:8px 10px;border-radius:8px;box-shadow:0 10px 24px rgba(0,0,0,.45);transform:scale(1.05);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.reorder-hint{font-size:10.5px;color:#94a3b8;margin:12px 2px -8px}
+@media print{.reorder-hint{display:none!important}}
+</style>
+<script>
+/* ===== Move students up/down: long-press drag in the accounts table ===== */
+(function(){
+  const T=(en,ar)=>document.documentElement.lang==='ar'?ar:en;
+  const body=$('accBody');if(!body)return;
+
+  /* one short hint above the accounts table */
+  const wrap=document.querySelector('.acc-table-wrapper');
+  if(wrap&&!document.querySelector('.reorder-hint')){
+    const hint=document.createElement('div');
+    hint.className='reorder-hint';
+    const setHint=()=>hint.textContent='↕️ '+T('Long-press a student name to move them up or down','اضغط مطولًا على اسم الطالب لتحريكه فوق أو تحت');
+    setHint();
+    new MutationObserver(setHint).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
+    wrap.parentElement.insertBefore(hint,wrap);
+  }
+
+  function commitOrder(ids){
+    const cur=db.students.map(s=>String(s.id));
+    if(ids.length!==cur.length||ids.every((id,i)=>id===cur[i]))return false;
+    history.push(JSON.stringify(db));
+    const pos={};ids.forEach((id,i)=>pos[id]=i);
+    db.students.sort((a,b)=>pos[String(a.id)]-pos[String(b.id)]);
+    save();
+    showToast(T('Student moved ✓','تم نقل الطالب ✓'));
+    return true;
+  }
+
+  /* Generic long-press drag over a vertical list of items.
+     opts: container, handleSelector, itemSelector, idOf(item), onDrop(ids) */
+  let suppressClickUntil=0;
+  document.addEventListener('click',e=>{
+    if(Date.now()<suppressClickUntil){e.stopPropagation();e.preventDefault()}
+  },true);
+  /* the drop re-renders the table, so also guard openEdit directly */
+  const _openEdit=window.openEdit;
+  if(_openEdit)window.openEdit=function(){
+    if(Date.now()<suppressClickUntil)return;
+    return _openEdit.apply(this,arguments);
+  };
+  function longPressDrag(opts){
+    let timer=null,active=null;
+    const clearTimer=()=>{clearTimeout(timer);timer=null};
+
+    opts.container.addEventListener('pointerdown',e=>{
+      if(active||timer)return;
+      if(e.pointerType==='mouse'&&e.button!==0)return;
+      const handle=e.target.closest(opts.handleSelector);if(!handle)return;
+      const item=handle.closest(opts.itemSelector);if(!item)return;
+      const startX=e.clientX,startY=e.clientY,pointerId=e.pointerId;
+      timer=setTimeout(()=>{
+        timer=null;
+        const rect=item.getBoundingClientRect();
+        const ghost=document.createElement('div');
+        ghost.id='reorderGhost';
+        ghost.textContent=opts.labelOf(item);
+        ghost.style.background=opts.colorOf(item);
+        ghost.style.width=Math.max(110,Math.min(rect.width,240))+'px';
+        ghost.style.left=rect.left+'px';
+        ghost.style.top=(startY-18)+'px';
+        document.body.appendChild(ghost);
+        item.classList.add('reorder-src');
+        active={item,ghost,pointerId,offsetY:startY-rect.top};
+        suppressClickUntil=Date.now()+600;
+        if(navigator.vibrate)navigator.vibrate(40);
+        try{handle.setPointerCapture(pointerId)}catch(_){}
+      },450);
+      const cancelEarly=ev=>{
+        if(ev.pointerId!==pointerId)return;
+        if(Math.hypot(ev.clientX-startX,ev.clientY-startY)>12){clearTimer();cleanup()}
+      };
+      const cleanup=()=>{
+        opts.container.removeEventListener('pointermove',cancelEarly);
+        opts.container.removeEventListener('pointerup',cleanup);
+        opts.container.removeEventListener('pointercancel',cleanup);
+      };
+      opts.container.addEventListener('pointermove',cancelEarly);
+      opts.container.addEventListener('pointerup',cleanup);
+      opts.container.addEventListener('pointercancel',cleanup);
+    });
+
+    opts.container.addEventListener('pointermove',e=>{
+      if(!active||e.pointerId!==active.pointerId)return;
+      e.preventDefault();
+      active.ghost.style.top=(e.clientY-18)+'px';
+      /* auto-scroll near screen edges */
+      if(e.clientY<70)window.scrollBy(0,-8);
+      else if(e.clientY>window.innerHeight-70)window.scrollBy(0,8);
+      const items=[...opts.container.querySelectorAll(opts.itemSelector)];
+      for(const other of items){
+        if(other===active.item)continue;
+        const r=other.getBoundingClientRect(),mid=r.top+r.height/2;
+        const before=!!(active.item.compareDocumentPosition(other)&Node.DOCUMENT_POSITION_FOLLOWING);
+        if(before&&e.clientY>mid)other.after(active.item);
+        else if(!before&&e.clientY<mid)other.before(active.item);
+      }
+    },{passive:false});
+
+    const finish=ok=>{
+      clearTimer();
+      if(!active)return;
+      const item=active.item;
+      active.ghost.remove();
+      item.classList.remove('reorder-src');
+      active=null;
+      if(ok){
+        const ids=[...opts.container.querySelectorAll(opts.itemSelector)].map(opts.idOf).filter(Boolean);
+        if(!opts.onDrop(ids))render();
+      }else if(opts.onCancel)opts.onCancel();else render();
+      suppressClickUntil=Date.now()+500;
+    };
+    opts.container.addEventListener('pointerup',e=>{if(active&&e.pointerId===active.pointerId)finish(true)});
+    opts.container.addEventListener('pointercancel',e=>{if(active&&e.pointerId===active.pointerId)finish(false)});
+    opts.container.addEventListener('contextmenu',e=>{
+      if(e.target.closest(opts.handleSelector))e.preventDefault();
+    });
+  }
+
+  /* accounts table: long-press the student name cell */
+  longPressDrag({
+    container:body,
+    handleSelector:'.sticky-name',
+    itemSelector:'tr[data-sid]',
+    idOf:tr=>tr.dataset.sid,
+    labelOf:tr=>{const s=db.students.find(x=>String(x.id)===tr.dataset.sid);return '🎓 '+(s?s.name:'')},
+    colorOf:tr=>{const s=db.students.find(x=>String(x.id)===tr.dataset.sid);return (s&&s.color)||'#3b82f6'},
+    onDrop:commitOrder
+  });
+
+  /* account statement modal: long-press a student card title */
+  const modal=$('accountResult');
+  if(modal){
+    const tagCards=()=>{
+      const pick=$('accStudent').value;
+      if(pick!=='all')return;
+      const cards=modal.querySelectorAll('.acc-card');
+      if(cards.length!==db.students.length)return;
+      if([...cards].every(c=>c.dataset.sid))return; /* already tagged; don't relabel mid-drag */
+      cards.forEach((c,i)=>c.dataset.sid=db.students[i].id);
+    };
+    new MutationObserver(tagCards).observe(modal,{childList:true});
+    longPressDrag({
+      container:modal,
+      handleSelector:'.acc-card h4',
+      itemSelector:'.acc-card[data-sid]',
+      idOf:c=>c.dataset.sid,
+      labelOf:c=>{const s=db.students.find(x=>String(x.id)===c.dataset.sid);return '🎓 '+(s?s.name:'')},
+      colorOf:c=>{const s=db.students.find(x=>String(x.id)===c.dataset.sid);return (s&&s.color)||'#3b82f6'},
+      onDrop:ids=>{const done=commitOrder(ids);if(done)runAccount();return done},
+      onCancel:()=>runAccount()
+    });
+  }
 })();
 </script>
 </body>
