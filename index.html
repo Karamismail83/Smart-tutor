@@ -770,7 +770,6 @@ window.cloudRestoreNow=function(){if(!token)return cloudConnect(true);if(confirm
 window.cloudDisconnect=function(){if(token&&window.google)google.accounts.oauth2.revoke(token,function(){});token='';if(pollTimer)clearInterval(pollTimer);status('تم قطع الاتصال على هذا الجهاز. النسخة السحابية محفوظة في حساب Google.')};
 document.addEventListener('visibilitychange',function(){if(document.hidden&&token&&!syncing)localSnapshot().then(hashData).then(function(h){if(lastSeenHash&&h!==lastSeenHash)reconcile()})});
 window.addEventListener('online',function(){if(token)reconcile()});
-var saved=cfg();if(saved.clientId||EMBEDDED_CLIENT_ID){/* GIS requires a user gesture after reinstall; one Google sign-in tap restores automatically. */}
 })();
 </script>
 </body> </html>
