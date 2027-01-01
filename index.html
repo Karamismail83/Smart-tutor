@@ -782,6 +782,10 @@ window.addEventListener('online',function(){if(token)reconcile()});
 (function(){
 'use strict';
 var META='st_shared_meta_v1';
+/* One configurable shared-data source: today the published data.json.
+   A backend endpoint (Apps Script / Firebase / Supabase) can replace this
+   URL later so owner edits auto-update for viewers; no write key in code. */
+var SHARED_SOURCE=(typeof window!=='undefined'&&window.ST_SHARED_SOURCE)||'data.json';
 function canon(x){if(Array.isArray(x))return x.map(canon);if(x&&typeof x==='object'){var o={};Object.keys(x).sort().forEach(function(k){o[k]=canon(x[k])});return o}return x}
 function hash(x){var s=JSON.stringify(canon(x)),h=5381;for(var i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))>>>0;return h.toString(16)+':'+s.length}
 function meaningful(d){return !!(d&&((d.students&&d.students.length)||d.teacherName||d.teacherPhone||d.teacherPhoto))}
@@ -815,7 +819,7 @@ function apply(shared,persist){
   }).catch(function(){});
   if(typeof render==='function')render();
 }
-fetch('data.json?v='+Date.now(),{cache:'no-store'})
+fetch(SHARED_SOURCE+(SHARED_SOURCE.indexOf('?')>-1?'&':'?')+'v='+Date.now(),{cache:'no-store'})
  .then(function(r){return r.ok?r.json():null})
  .then(function(raw){
    var shared=normalize(raw);
