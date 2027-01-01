@@ -772,4 +772,63 @@ document.addEventListener('visibilitychange',function(){if(document.hidden&&toke
 window.addEventListener('online',function(){if(token)reconcile()});
 })();
 </script>
+<script>
+/* Shared data: data.json published with the app loads automatically for every
+   visitor (no import step). Precedence: meaningful local data that did not
+   come from data.json always wins (Karam's device is never overwritten);
+   a fresh visitor gets the shared data; if local data is exactly the last
+   applied shared copy, a newer data.json replaces it. ?shared=1 previews
+   the shared view in memory only. */
+(function(){
+'use strict';
+var META='st_shared_meta_v1';
+function canon(x){if(Array.isArray(x))return x.map(canon);if(x&&typeof x==='object'){var o={};Object.keys(x).sort().forEach(function(k){o[k]=canon(x[k])});return o}return x}
+function hash(x){var s=JSON.stringify(canon(x)),h=5381;for(var i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))>>>0;return h.toString(16)+':'+s.length}
+function meaningful(d){return !!(d&&((d.students&&d.students.length)||d.teacherName||d.teacherPhone||d.teacherPhoto))}
+function normalize(raw){
+  if(!raw||typeof raw!=='object')return null;
+  var photos={};
+  if(raw.app==='SmartTutor'&&raw.data){ /* cloud-backup envelope */
+    photos=raw.data.photos||{};
+    try{raw=JSON.parse((raw.data.localStorage||{}).tutor_v390||'{}')}catch(e){return null}
+  }else if(raw.db&&typeof raw.db==='object'){photos=raw.photos||{};raw=raw.db}
+  else if(raw.photos)photos=raw.photos;
+  var d=Object.assign({},raw);
+  d.students=Array.isArray(d.students)?d.students:[];
+  d.holidays=Array.isArray(d.holidays)?d.holidays:[];
+  d.teacherName=d.teacherName||'';d.teacherPhone=d.teacherPhone||'';
+  d.courseStartDate=d.courseStartDate||new Date().toISOString().slice(0,10);
+  if(!d.teacherPhoto&&photos.teacherImg)d.teacherPhoto=photos.teacherImg;
+  return{db:d,photos:photos};
+}
+function apply(shared,persist){
+  db=shared.db;
+  if(persist){try{localStorage.setItem('tutor_v390',JSON.stringify(db));
+    localStorage.setItem(META,JSON.stringify({hash:hash(db),at:new Date().toISOString()}))}catch(e){}}
+  var photos=Object.assign({},shared.photos);
+  if(db.teacherPhoto)photos.teacherImg=db.teacherPhoto;
+  var keys=Object.keys(photos);
+  if(keys.length&&typeof photoDB==='function')photoDB().then(function(p){
+    if(!p)return;var st=p.transaction('photos','readwrite').objectStore('photos');
+    keys.forEach(function(k){st.put(photos[k],k)});
+    if(photos.teacherImg&&document.getElementById('teacherImg'))document.getElementById('teacherImg').src=photos.teacherImg;
+  }).catch(function(){});
+  if(typeof render==='function')render();
+}
+fetch('data.json?v='+Date.now(),{cache:'no-store'})
+ .then(function(r){return r.ok?r.json():null})
+ .then(function(raw){
+   var shared=normalize(raw);
+   if(!shared||!meaningful(shared.db))return; /* empty shared file: do nothing */
+   if(/[?&]shared=1\b/.test(location.search)){apply(shared,false);return}
+   var local=null,meta=null;
+   try{local=JSON.parse(localStorage.getItem('tutor_v390')||'null')}catch(e){}
+   try{meta=JSON.parse(localStorage.getItem(META)||'null')}catch(e){}
+   var fromShared=meta&&local&&meta.hash===hash(local);
+   if(!meaningful(local)||fromShared){
+     if(!fromShared||meta.hash!==hash(shared.db))apply(shared,true);
+   } /* else: local edits win, untouched */
+ }).catch(function(){});
+})();
+</script>
 </body> </html>
